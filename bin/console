@@ -1,0 +1,325 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use App\Database;
+use App\Repositories\ActivityLogRepository;
+use App\Repositories\PackageRepository;
+use App\Repositories\SettingRepository;
+use App\Repositories\UserRepository;
+use App\Services\BillingService;
+use App\Services\InvoiceService;
+use App\Support\Config;
+use App\Support\Validator;
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+/** @var array<string, mixed> $config */
+$config = require dirname(__DIR__) . '/config/app.php';
+Config::set($config);
+date_default_timezone_set((string) ($config['timezone'] ?? 'Asia/Jakarta'));
+
+/**
+ * @param array<string, mixed> $config
+ */
+function connect(?string $databaseOverride = null): PDO
+{
+    $config = (array) config('database');
+    if ($databaseOverride !== null) {
+        $config['database'] = $databaseOverride;
+    }
+
+    return Database::connect($config);
+}
+
+function output(string $message = ''): void
+{
+    fwrite(STDOUT, $message . PHP_EOL);
+}
+
+function errorLine(string $message): void
+{
+    fwrite(STDERR, 'ERROR: ' . $message . PHP_EOL);
+}
+
+function prompt(string $label, ?string $default = null): string
+{
+    $suffix = $default !== null && $default !== '' ? ' [' . $default . ']' : '';
+    fwrite(STDOUT, $label . $suffix . ': ');
+    $line = fgets(STDIN);
+
+    if ($line === false) {
+        return $default ?? '';
+    }
+
+    $value = trim($line);
+
+    return $value !== '' ? $value : ($default ?? '');
+}
+
+function promptHidden(string $label): string
+{
+    if (DIRECTORY_SEPARATOR !== '/' || !function_exists('shell_exec') || !stream_isatty(STDIN)) {
+        return prompt($label);
+    }
+
+    fwrite(STDOUT, $label . ': ');
+    shell_exec('stty -echo');
+    $line = fgets(STDIN);
+    shell_exec('stty echo');
+    fwrite(STDOUT, PHP_EOL);
+
+    return $line === false ? '' : trim($line);
+}
+
+/**
+ * @param array<string, string> $options
+ */
+function option(array $options, string $name, ?string $default = null): string
+{
+    return $options[$name] ?? ($default ?? '');
+}
+
+/**
+ * @return array<string, string>
+ */
+function parseOptions(array $args): array
+{
+    $options = [];
+
+    foreach ($args as $arg) {
+        if (preg_match('/^--([a-zA-Z0-9_-]+)(?:=(.*))?$/', $arg, $matches)) {
+            $options[$matches[1]] = $matches[2] ?? '1';
+        }
+    }
+
+    return $options;
+}
+
+function validatePassword(string $password): void
+{
+    $validator = new Validator(['password' => $password]);
+    $validator->required('password', 'Password')->min('password', 8, 'Password');
+
+    if ($validator->fails()) {
+        throw new RuntimeException((string) array_values($validator->errors())[0]);
+    }
+
+    if (!preg_match('/[A-Za-z]/', $password) || !preg_match('/\d/', $password)) {
+        throw new RuntimeException('Password harus mengandung huruf dan angka.');
+    }
+}
+
+function commandDbInit(): void
+{
+    $database = (string) config('database.database');
+
+    if (!preg_match('/^[A-Za-z0-9_]+$/', $database)) {
+        throw new RuntimeException('Nama database tidak valid.');
+    }
+
+    try {
+        $server = new PDO(
+            sprintf(
+                'mysql:host=%s;port=%d;charset=utf8mb4',
+                (string) config('database.host'),
+                (int) config('database.port'),
+            ),
+            (string) config('database.username'),
+            (string) config('database.password'),
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+        );
+
+        $server->exec(
+            'CREATE DATABASE IF NOT EXISTS `' . $database . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
+        );
+        output('Database "' . $database . '" siap.');
+    } catch (PDOException $exception) {
+        output('Lewati pembuatan database (mungkin sudah ada / tanpa izin): ' . $exception->getMessage());
+    }
+
+    $pdo = connect();
+    $schema = (string) file_get_contents(dirname(__DIR__) . '/database/schema.sql');
+    $schema = preg_replace('/^\s*--.*$/m', '', $schema) ?? $schema;
+
+    $statements = array_values(array_filter(
+        array_map('trim', preg_split('/;\s*(?:\r?\n|$)/', $schema) ?: []),
+        static fn (string $statement): bool => $statement !== '',
+    ));
+
+    foreach ($statements as $statement) {
+        $pdo->exec($statement);
+    }
+
+    output('Skema database berhasil diterapkan (' . count($statements) . ' pernyataan).');
+}
+
+function commandDbSeed(): void
+{
+    $pdo = connect();
+    $values = [];
+
+    foreach ((array) config('settings', []) as $key => $value) {
+        $values[(string) $key] = (string) $value;
+    }
+
+    $statement = $pdo->prepare('INSERT IGNORE INTO settings (setting_key, setting_value) VALUES (?, ?)');
+
+    foreach ($values as $key => $value) {
+        $statement->execute([$key, $value]);
+    }
+
+    $users = new UserRepository($pdo);
+    $name = (string) config('admin.name', 'Administrator');
+    $email = mb_strtolower(trim((string) config('admin.email', '')));
+    $password = (string) config('admin.password', '');
+
+    if ($email === '') {
+        throw new RuntimeException('ADMIN_EMAIL belum diatur di .env.');
+    }
+
+    if (!$users->emailExists($email)) {
+        if ($password === '') {
+            throw new RuntimeException('ADMIN_PASSWORD belum diatur di .env. Isi password admin lalu ulangi.');
+        }
+
+        validatePassword($password);
+        $users->create($name, $email, null, password_hash($password, PASSWORD_DEFAULT), 'admin');
+        output('Admin awal dibuat: ' . $email);
+    } else {
+        $existing = $users->findByEmail($email);
+
+        if (($existing['role'] ?? '') !== 'admin') {
+            throw new RuntimeException('Email admin sudah dipakai akun pelanggan.');
+        }
+
+        output('Admin ' . $email . ' sudah ada, tidak diubah.');
+    }
+
+    output('Pengaturan awal siap.');
+}
+
+function commandUserCreateAdmin(array $options): void
+{
+    $pdo = connect();
+    $users = new UserRepository($pdo);
+
+    $name = option($options, 'name');
+    $email = mb_strtolower(option($options, 'email'));
+    $password = option($options, 'password');
+
+    if ($name === '') {
+        $name = prompt('Nama admin', 'Administrator');
+    }
+
+    if ($email === '') {
+        $email = prompt('Email admin');
+    }
+
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        throw new RuntimeException('Email admin tidak valid.');
+    }
+
+    if ($users->emailExists($email)) {
+        throw new RuntimeException('Email sudah terdaftar.');
+    }
+
+    if ($password === '') {
+        $password = promptHidden('Password admin (min. 8 karakter, huruf + angka)');
+    }
+
+    validatePassword($password);
+
+    $users->create($name, $email, null, password_hash($password, PASSWORD_DEFAULT), 'admin');
+    output('Admin baru dibuat: ' . $email);
+}
+
+function commandDemoSeed(): void
+{
+    $pdo = connect();
+    $packages = new PackageRepository($pdo);
+    $existing = $packages->all();
+
+    if ($existing !== []) {
+        output('Paket sudah tersedia (' . count($existing) . '). Tidak ada paket demo yang ditambahkan.');
+
+        return;
+    }
+
+    $demo = [
+        ['name' => 'Hemat 10', 'speed_mbps' => 10, 'price' => 125000, 'description' => 'Pilihan hemat untuk browsing dan media sosial.', 'features' => "Unlimited tanpa FUP\nDukungan pelanggan\nGratis modem", 'sort_order' => 1],
+        ['name' => 'Home 20', 'speed_mbps' => 20, 'price' => 175000, 'description' => 'Pas untuk streaming dan bekerja dari rumah.', 'features' => "Unlimited tanpa FUP\nDukungan pelanggan\nGratis modem\nInstalasi cepat", 'sort_order' => 2],
+        ['name' => 'Home 50', 'speed_mbps' => 50, 'price' => 275000, 'description' => 'Koneksi kencang untuk keluarga dan gaming.', 'features' => "Unlimited tanpa FUP\nPrioritas dukungan\nGratis modem\nInstalasi cepat\nIP dinamis", 'sort_order' => 3],
+    ];
+
+    foreach ($demo as $package) {
+        $packages->create([
+            'name' => $package['name'],
+            'speed_mbps' => $package['speed_mbps'],
+            'price' => (float) $package['price'],
+            'description' => $package['description'],
+            'features' => $package['features'],
+            'is_active' => 1,
+            'sort_order' => $package['sort_order'],
+        ]);
+    }
+
+    output('3 paket demo berhasil ditambahkan.');
+}
+
+function commandBillingRun(): void
+{
+    $pdo = connect();
+    $service = new BillingService(
+        $pdo,
+        new SettingRepository($pdo),
+        new InvoiceService($pdo, new SettingRepository($pdo)),
+        new ActivityLogRepository($pdo),
+    );
+    $result = $service->run();
+
+    output('Penagihan selesai:');
+    output('  Pelanggan diperiksa : ' . $result['customers']);
+    output('  Tagihan dibuat      : ' . $result['generated']);
+    output('  Ditangguhkan        : ' . $result['suspended']);
+    output('  Diaktifkan kembali  : ' . $result['reactivated']);
+}
+
+function showHelp(): void
+{
+    output('NetBill Console');
+    output('');
+    output('Penggunaan: php bin/console <perintah> [opsi]');
+    output('');
+    output('Perintah:');
+    output('  db:init                        Buat database (jika diizinkan) dan terapkan skema');
+    output('  db:seed                        Isi pengaturan awal dan buat admin dari .env');
+    output('  user:create-admin              Buat admin baru (interaktif atau opsi)');
+    output('  demo:seed                      Tambahkan 3 paket internet contoh');
+    output('  billing:run                    Jalankan penagihan bulanan + evaluasi status');
+    output('');
+    output('Opsi user:create-admin:');
+    output('  --name="Nama" --email=admin@domain.tld --password="rahasia123"');
+}
+
+$command = $argv[1] ?? 'help';
+$options = parseOptions(array_slice($argv, 2));
+
+try {
+    match ($command) {
+        'db:init' => commandDbInit(),
+        'db:seed' => commandDbSeed(),
+        'user:create-admin' => commandUserCreateAdmin($options),
+        'demo:seed' => commandDemoSeed(),
+        'billing:run' => commandBillingRun(),
+        'help', '--help', '-h' => showHelp(),
+        default => throw new RuntimeException('Perintah tidak dikenal: ' . $command . '. Jalankan "php bin/console help".'),
+    };
+} catch (RuntimeException $exception) {
+    errorLine($exception->getMessage());
+    exit(1);
+} catch (Throwable $exception) {
+    errorLine($exception->getMessage());
+    exit(1);
+}
