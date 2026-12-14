@@ -5,6 +5,10 @@ melalui **Nginx + PHP-FPM**. Pelanggan dapat mendaftar online, memilih paket,
 melihat tagihan, dan membayar secara online. Admin mengelola pelanggan, paket,
 tagihan, pembayaran, laporan, dan pengaturan dari satu panel.
 
+Instalasi contoh saat ini tersedia di
+<https://netbill.191.222.35.140.nip.io> (hostname sementara berbasis nip.io;
+ganti `server_name` dan `APP_URL` jika memakai domain sendiri).
+
 ## Fitur
 
 - **Pendaftaran online** — calon pelanggan memilih paket, mengisi data, dan
@@ -128,7 +132,14 @@ nginx -t && systemctl reload nginx
 ```
 
 Sesuaikan `server_name` dengan domain yang dipakai, lalu perbarui `APP_URL` di
-`.env`. Untuk HTTPS gunakan Certbot:
+`.env`. Pastikan `.env` dapat dibaca PHP-FPM tetapi tidak publik:
+
+```bash
+chown root:www-data .env
+chmod 640 .env
+```
+
+Untuk HTTPS gunakan Certbot:
 
 ```bash
 certbot --nginx -d domain-anda
@@ -143,6 +154,12 @@ chmod 0644 /etc/cron.d/netbill
 
 Cron menjalankan `php bin/console billing:run` setiap pukul 00:05. Log ada di
 `storage/logs/billing.log`.
+
+### Log rotate
+
+```bash
+cp deploy/logrotate/netbill.conf /etc/logrotate.d/netbill
+```
 
 ### CI/CD GitHub Actions
 
