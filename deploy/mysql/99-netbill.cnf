@@ -1,0 +1,13 @@
+# Tuning ringan MySQL untuk VPS kecil (contoh, tidak dipasang otomatis).
+# Jika server sudah memiliki tuning lain (mis. 99-shortnurl.cnf), jangan
+# menambahkan file ini agar opsi tidak bertabrakan.
+#
+# Pasang dengan:
+#   cp deploy/mysql/99-netbill.cnf /etc/mysql/mysql.conf.d/
+#   systemctl restart mysql
+
+[mysqld]
+performance_schema = OFF
+mysqlx = OFF
+max_connections = 50
+innodb_buffer_pool_size = 64M

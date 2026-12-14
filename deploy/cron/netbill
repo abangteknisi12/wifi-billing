@@ -1,0 +1,11 @@
+# Penagihan otomatis harian NetBill.
+# Pasang dengan:
+#   cp deploy/cron/netbill /etc/cron.d/netbill
+#   chmod 0644 /etc/cron.d/netbill
+#
+# Cron menjalankan penagihan setiap pukul 00:05 waktu server.
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+5 0 * * * root cd /root/project/wifi-billing && php bin/console billing:run >> storage/logs/billing.log 2>&1
