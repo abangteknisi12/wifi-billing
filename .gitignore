@@ -1,0 +1,27 @@
+# Environment & secrets
+.env
+.env.local
+.env.testing
+
+# Composer
+/vendor/
+
+# Runtime
+/storage/logs/*
+!/storage/logs/.gitkeep
+/storage/proofs/*
+!/storage/proofs/.gitkeep
+!/storage/proofs/cache/
+/storage/proofs/cache/*
+!/storage/proofs/cache/.gitkeep
+*.log
+
+# PHPUnit
+/.phpunit.cache/
+.phpunit.result.cache
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+*.swp
