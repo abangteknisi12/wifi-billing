@@ -16,7 +16,7 @@ $config['database'] = [
     'port' => (int) (getenv('TEST_DB_PORT') ?: 3306),
     'database' => (string) (getenv('TEST_DB_DATABASE') ?: 'wifibilling_test'),
     'username' => (string) (getenv('TEST_DB_USERNAME') ?: 'wifibilling'),
-    'password' => (string) (getenv('TEST_DB_PASSWORD') ?: 'wifibilling_local_2026'),
+    'password' => (string) (getenv('TEST_DB_PASSWORD') ?: 'wifibilling'),
 ];
 $config['midtrans'] = [
     'server_key' => 'SB-Mid-server-test',
