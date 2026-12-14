@@ -31,6 +31,11 @@ final class Database
                 PDO::ATTR_EMULATE_PREPARES => false,
                 PDO::ATTR_STRINGIFY_FETCHES => false,
             ]);
+
+            // Samakan zona waktu MySQL dengan zona waktu aplikasi agar CURDATE()
+            // dan NOW() konsisten dengan tanggal yang dipakai PHP (mis. cron malam).
+            $offset = (new \DateTimeImmutable('now', new \DateTimeZone(date_default_timezone_get())))->format('P');
+            self::$connection->exec('SET time_zone = ' . self::$connection->quote($offset));
         } catch (PDOException $exception) {
             throw new RuntimeException('Koneksi database gagal: ' . $exception->getMessage(), (int) $exception->getCode(), $exception);
         }
