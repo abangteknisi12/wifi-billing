@@ -40,6 +40,17 @@ return [
         'production' => Env::bool('MIDTRANS_IS_PRODUCTION', false),
     ],
 
+    'mikrotik' => [
+        'mode' => Env::get('MIKROTIK_MODE', 'api'),
+        'host' => Env::get('MIKROTIK_HOST', ''),
+        'port' => (int) Env::get('MIKROTIK_PORT', '0'),
+        'username' => Env::get('MIKROTIK_USERNAME', ''),
+        'password' => Env::get('MIKROTIK_PASSWORD', ''),
+        'ssl' => Env::bool('MIKROTIK_SSL', false),
+        'verify_tls' => Env::bool('MIKROTIK_TLS_VERIFY', true),
+        'timeout' => (int) Env::get('MIKROTIK_TIMEOUT', '5'),
+    ],
+
     'uploads' => [
         'max_bytes' => 4 * 1024 * 1024,
         'mimes' => [
@@ -65,5 +76,10 @@ return [
         'grace_days' => '3',
         'invoice_lead_days' => '7',
         'midtrans_enabled' => '0',
+        'mikrotik_enabled' => '0',
+        'mikrotik_default_profile' => 'default',
+        'mikrotik_isolir_profile' => 'isolir',
+        'mikrotik_suspend_mode' => 'disable',
+        'mikrotik_kick_active' => '1',
     ],
 ];
