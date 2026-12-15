@@ -10,6 +10,7 @@ use App\Repositories\SettingRepository;
 use App\Repositories\UserRepository;
 use App\Services\BillingService;
 use App\Services\InvoiceService;
+use App\Services\MikrotikService;
 use App\Support\Config;
 use App\Support\Validator;
 
@@ -337,6 +338,54 @@ function commandBillingRun(): void
     output('  Diaktifkan kembali  : ' . $result['reactivated']);
 }
 
+function commandMikrotikTest(): void
+{
+    $pdo = connect();
+    $service = new MikrotikService($pdo, new SettingRepository($pdo), new ActivityLogRepository($pdo));
+    $result = $service->testConnection();
+
+    if (!$result['ok']) {
+        throw new RuntimeException($result['message']);
+    }
+
+    output($result['message']);
+}
+
+/**
+ * @param array<string, string> $options
+ */
+function commandMikrotikSync(array $options): void
+{
+    $pdo = connect();
+    $service = new MikrotikService($pdo, new SettingRepository($pdo), new ActivityLogRepository($pdo));
+
+    if (!$service->enabled()) {
+        throw new RuntimeException('Integrasi MikroTik belum diaktifkan di pengaturan.');
+    }
+
+    $id = option($options, 'id');
+    $customerId = null;
+
+    if ($id !== '') {
+        if (!ctype_digit($id) || (int) $id <= 0) {
+            throw new RuntimeException('Opsi --id harus berupa angka ID pelanggan.');
+        }
+
+        $customerId = (int) $id;
+    }
+
+    $result = $service->syncAll($customerId);
+    output('Sinkronisasi MikroTik selesai:');
+    output('  Diperiksa  : ' . $result['total']);
+    output('  Berhasil   : ' . $result['synced']);
+    output('  Dilewati   : ' . $result['skipped']);
+    output('  Gagal      : ' . $result['failed']);
+
+    if ($result['failed'] > 0) {
+        exit(1);
+    }
+}
+
 function showHelp(): void
 {
     output('NetBill Console');
@@ -350,6 +399,8 @@ function showHelp(): void
     output('  user:create-admin              Buat admin baru (interaktif atau opsi)');
     output('  demo:seed                      Tambahkan 3 paket internet contoh');
     output('  billing:run                    Jalankan penagihan bulanan + evaluasi status');
+    output('  mikrotik:test                  Uji koneksi dan autentikasi ke router MikroTik');
+    output('  mikrotik:sync [--id=ID]         Sinkronkan layanan pelanggan ke router MikroTik');
     output('');
     output('Opsi user:create-admin:');
     output('  --name="Nama" --email=admin@domain.tld --password="rahasia123"');
@@ -366,6 +417,8 @@ try {
         'user:create-admin' => commandUserCreateAdmin($options),
         'demo:seed' => commandDemoSeed(),
         'billing:run' => commandBillingRun(),
+        'mikrotik:test' => commandMikrotikTest(),
+        'mikrotik:sync' => commandMikrotikSync($options),
         'help', '--help', '-h' => showHelp(),
         default => throw new RuntimeException('Perintah tidak dikenal: ' . $command . '. Jalankan "php bin/console help".'),
     };

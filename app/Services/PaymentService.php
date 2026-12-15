@@ -22,15 +22,18 @@ final class PaymentService
     private PaymentRepository $payments;
     private InvoiceRepository $invoices;
     private CustomerRepository $customers;
+    private MikrotikService $mikrotik;
 
     public function __construct(
         private readonly PDO $pdo,
         private readonly SettingRepository $settings,
         private readonly ActivityLogRepository $activityLog,
+        ?MikrotikService $mikrotik = null,
     ) {
         $this->payments = new PaymentRepository($pdo);
         $this->invoices = new InvoiceRepository($pdo);
         $this->customers = new CustomerRepository($pdo);
+        $this->mikrotik = $mikrotik ?? new MikrotikService($pdo, $settings, $activityLog);
     }
 
     public function midtransEnabled(): bool
@@ -401,6 +404,7 @@ final class PaymentService
      */
     private function settle(array $payment, ?int $actorId, string $source, ?string $gatewayMethod = null, ?string $note = null): void
     {
+        $syncCustomerId = null;
         $this->pdo->beginTransaction();
 
         try {
@@ -453,6 +457,7 @@ final class PaymentService
                         $this->pdo->prepare(
                             'UPDATE customers SET status = "active", auto_suspended = 0, activated_at = CURDATE(), next_invoice_date = ? WHERE id = ?'
                         )->execute([$nextInvoice, (int) $customer['id']]);
+                        $syncCustomerId = (int) $customer['id'];
                     } elseif ($customer['status'] === 'suspended' && (int) $customer['auto_suspended'] === 1) {
                         $hasDebt = $this->customers->hasOverdueInvoice((int) $customer['id'], $this->settings->int('grace_days', 3));
                         if (!$hasDebt) {
@@ -463,6 +468,7 @@ final class PaymentService
                             $this->pdo->prepare(
                                 'UPDATE customers SET status = "active", auto_suspended = 0, next_invoice_date = ? WHERE id = ?'
                             )->execute([$nextInvoice, (int) $customer['id']]);
+                            $syncCustomerId = (int) $customer['id'];
                         }
                     }
                 }
@@ -482,6 +488,25 @@ final class PaymentService
             }
 
             throw $exception;
+        }
+
+        if ($syncCustomerId !== null) {
+            $this->syncMikrotik($syncCustomerId);
+        }
+    }
+
+    private function syncMikrotik(int $customerId): void
+    {
+        $customer = $this->customers->findById($customerId);
+
+        if ($customer === null) {
+            return;
+        }
+
+        try {
+            $this->mikrotik->syncCustomer($customer);
+        } catch (Throwable) {
+            // Pembayaran sudah lunas; kegagalan router ditangani terpisah.
         }
     }
 

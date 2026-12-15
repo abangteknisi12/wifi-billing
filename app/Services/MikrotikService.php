@@ -102,7 +102,7 @@ final class MikrotikService
      * @param array<string, mixed> $customer
      * @return array{status: string, message: string, action?: string}
      */
-    public function syncCustomer(array $customer, ?int $actorId = null): array
+    public function syncCustomer(array $customer, ?int $actorId = null, bool $includePassword = false): array
     {
         if (!$this->enabled()) {
             return $this->skipped('Integrasi MikroTik belum diaktifkan.');
@@ -173,7 +173,7 @@ final class MikrotikService
                     $changes['disabled'] = $desiredDisabled;
                 }
 
-                if ($password !== '') {
+                if ($includePassword && $password !== '') {
                     $changes['password'] = $password;
                 }
 

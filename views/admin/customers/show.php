@@ -5,6 +5,9 @@ $statusActions = [
     'inactive' => ['label' => 'Nonaktifkan', 'class' => 'btn-secondary', 'confirm' => 'Nonaktifkan layanan pelanggan ini?'],
 ];
 $statusLabels = ['pending' => 'Menunggu aktivasi', 'active' => 'Aktif', 'suspended' => 'Ditangguhkan', 'inactive' => 'Nonaktif'];
+$serviceOptions = ['none' => 'Tanpa layanan MikroTik', 'pppoe' => 'PPPoE', 'hotspot' => 'Hotspot'];
+$serviceType = (string) old('service_type', $customer['service_type'] ?? 'none');
+$hasMikrotikPassword = trim((string) ($customer['mikrotik_password'] ?? '')) !== '';
 ?>
 <div class="breadcrumb">
     <a href="<?= e(url('/admin')) ?>">Dashboard</a>
@@ -100,6 +103,29 @@ $statusLabels = ['pending' => 'Menunggu aktivasi', 'active' => 'Aktif', 'suspend
                             <label for="notes">Catatan internal</label>
                             <textarea class="textarea" id="notes" name="notes" rows="3"><?= e(old('notes', (string) ($customer['notes'] ?? ''))) ?></textarea>
                             <?php if (error('notes')): ?><span class="field-error"><?= e(error('notes')) ?></span><?php endif; ?>
+                        </div>
+                        <div class="form-field">
+                            <label for="service_type">Layanan MikroTik</label>
+                            <select class="select" id="service_type" name="service_type">
+                                <?php foreach ($serviceOptions as $value => $label): ?>
+                                    <option value="<?= e($value) ?>" <?= $serviceType === $value ? 'selected' : '' ?>><?= e($label) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="form-field">
+                            <label for="mikrotik_username">Username PPPoE / hotspot</label>
+                            <input class="input" id="mikrotik_username" name="mikrotik_username" value="<?= e(old('mikrotik_username', (string) ($customer['mikrotik_username'] ?? ''))) ?>" maxlength="64" autocomplete="off">
+                            <?php if (error('mikrotik_username')): ?><span class="field-error"><?= e(error('mikrotik_username')) ?></span><?php endif; ?>
+                        </div>
+                        <div class="form-field">
+                            <label for="mikrotik_password">Password layanan</label>
+                            <input class="input" id="mikrotik_password" name="mikrotik_password" type="password" autocomplete="new-password" maxlength="128">
+                            <span class="hint">Kosongkan jika tidak diubah.<?= $hasMikrotikPassword ? ' Password sudah tersimpan (terenkripsi).' : '' ?></span>
+                        </div>
+                        <div class="form-field">
+                            <label for="mikrotik_profile">Profil MikroTik (opsional)</label>
+                            <input class="input" id="mikrotik_profile" name="mikrotik_profile" value="<?= e(old('mikrotik_profile', (string) ($customer['mikrotik_profile'] ?? ''))) ?>" maxlength="64" placeholder="Ikuti profil default">
+                            <?php if (error('mikrotik_profile')): ?><span class="field-error"><?= e(error('mikrotik_profile')) ?></span><?php endif; ?>
                         </div>
                     </div>
                     <div class="form-actions">
@@ -214,6 +240,38 @@ $statusLabels = ['pending' => 'Menunggu aktivasi', 'active' => 'Aktif', 'suspend
                             <button class="btn <?= e($action['class']) ?> btn-sm" type="submit"><?= e($action['label']) ?></button>
                         </form>
                     <?php endforeach; ?>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-2">
+            <div class="card__head"><h2>Sinkronisasi MikroTik</h2></div>
+            <div class="card__body">
+                <?php if (!$mikrotikConfigured): ?>
+                    <div class="notice-strip notice-strip--warning">Kredensial MikroTik belum diisi di <code>.env</code>.</div>
+                <?php elseif (!$mikrotikEnabled): ?>
+                    <div class="notice-strip notice-strip--warning">Integrasi MikroTik belum diaktifkan di pengaturan.</div>
+                <?php endif; ?>
+                <dl class="detail-list detail-list--single">
+                    <div><dt>Layanan</dt><dd><?= e($serviceOptions[$customer['service_type'] ?? 'none'] ?? '-') ?></dd></div>
+                    <div><dt>Username</dt><dd><?= e($customer['mikrotik_username'] ?? '-') ?></dd></div>
+                    <div><dt>Profil</dt><dd><?= e($customer['mikrotik_profile'] ?: 'Default') ?></dd></div>
+                    <div><dt>Terakhir sinkron</dt><dd><?= e(format_date($customer['mikrotik_synced_at'] ?? null, true)) ?></dd></div>
+                </dl>
+                <?php if (!empty($customer['mikrotik_last_error'])): ?>
+                    <p class="small text-danger mt-1"><strong>Error terakhir:</strong> <?= e($customer['mikrotik_last_error']) ?></p>
+                <?php endif; ?>
+                <div class="action-row">
+                    <form method="post" action="<?= e(url('/admin/pelanggan/' . $customer['id'] . '/mikrotik')) ?>">
+                        <?= csrf_field() ?>
+                        <button class="btn btn-primary btn-sm" type="submit">Sinkronkan Sekarang</button>
+                    </form>
+                    <?php if (in_array($customer['service_type'] ?? 'none', ['pppoe', 'hotspot'], true) && !empty($customer['mikrotik_username'])): ?>
+                        <form method="post" action="<?= e(url('/admin/pelanggan/' . $customer['id'] . '/mikrotik/hapus')) ?>" data-confirm="Hapus akun ini dari router MikroTik?">
+                            <?= csrf_field() ?>
+                            <button class="btn btn-danger btn-sm" type="submit">Hapus dari Router</button>
+                        </form>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>

@@ -18,15 +18,18 @@ final class BillingService
 {
     private CustomerRepository $customers;
     private InvoiceRepository $invoices;
+    private MikrotikService $mikrotik;
 
     public function __construct(
         private readonly PDO $pdo,
         private readonly SettingRepository $settings,
         private readonly InvoiceService $invoiceService,
         private readonly ActivityLogRepository $activityLog,
+        ?MikrotikService $mikrotik = null,
     ) {
         $this->customers = new CustomerRepository($pdo);
         $this->invoices = new InvoiceRepository($pdo);
+        $this->mikrotik = $mikrotik ?? new MikrotikService($pdo, $settings, $activityLog);
     }
 
     /**
@@ -58,6 +61,7 @@ final class BillingService
                 'Pelanggan ' . (string) $customer['customer_code'] . ' ditangguhkan otomatis karena tagihan lewat jatuh tempo',
                 null,
             );
+            $this->syncMikrotik((int) $customer['id']);
             $suspended++;
         }
 
@@ -79,6 +83,7 @@ final class BillingService
                 'Pelanggan ' . (string) $customer['customer_code'] . ' diaktifkan kembali otomatis',
                 null,
             );
+            $this->syncMikrotik((int) $customer['id']);
             $reactivated++;
         }
 
@@ -167,5 +172,20 @@ final class BillingService
     public function activeCustomers(): array
     {
         return $this->customers->activeForBilling();
+    }
+
+    private function syncMikrotik(int $customerId): void
+    {
+        $customer = $this->customers->findById($customerId);
+
+        if ($customer === null) {
+            return;
+        }
+
+        try {
+            $this->mikrotik->syncCustomer($customer);
+        } catch (\Throwable) {
+            // Kegagalan router tidak boleh menggagalkan proses penagihan.
+        }
     }
 }

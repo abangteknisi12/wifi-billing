@@ -6,6 +6,8 @@ namespace App\Controllers\Admin;
 
 use App\Http\Controller;
 use App\Services\MidtransClient;
+use App\Services\MikrotikConfig;
+use App\Services\MikrotikService;
 use App\Support\Flash;
 use App\Support\Validator;
 
@@ -19,12 +21,19 @@ final class SettingController extends Controller
             (string) config('midtrans.client_key', ''),
             (bool) config('midtrans.production', false),
         );
+        $mikrotikConfig = MikrotikConfig::fromConfig();
 
         $this->render('admin/settings/index', [
             'pageTitle' => 'Pengaturan',
             'values' => $this->settings->all(),
             'midtransConfigured' => $client->isConfigured(),
             'midtransProduction' => (bool) config('midtrans.production', false),
+            'mikrotikConfigured' => $mikrotikConfig->isConfigured(),
+            'mikrotikSummary' => [
+                'mode' => $mikrotikConfig->mode,
+                'host' => $mikrotikConfig->host,
+                'port' => $mikrotikConfig->effectivePort(),
+            ],
         ], 'admin');
     }
 
@@ -58,7 +67,9 @@ final class SettingController extends Controller
             ->required('grace_days', 'Masa tenggang')
             ->numeric('grace_days', 'Masa tenggang')
             ->required('invoice_lead_days', 'Batas awal penagihan')
-            ->numeric('invoice_lead_days', 'Batas awal penagihan');
+            ->numeric('invoice_lead_days', 'Batas awal penagihan')
+            ->max('mikrotik_default_profile', 64, 'Profil default MikroTik')
+            ->max('mikrotik_isolir_profile', 64, 'Profil isolir MikroTik');
         $this->validate($validator, '/admin/pengaturan');
 
         foreach (['installation_due_days' => 0, 'grace_days' => 0, 'invoice_lead_days' => 0] as $field => $min) {
@@ -79,6 +90,21 @@ final class SettingController extends Controller
             $this->fail('/admin/pengaturan', 'Isi MIDTRANS_SERVER_KEY dan MIDTRANS_CLIENT_KEY di .env sebelum mengaktifkan pembayaran online.');
         }
 
+        $mikrotikEnabled = isset($input['mikrotik_enabled']) ? '1' : '0';
+        $mikrotikConfig = MikrotikConfig::fromConfig();
+
+        if ($mikrotikEnabled === '1' && !$mikrotikConfig->isConfigured()) {
+            $this->fail('/admin/pengaturan', 'Isi MIKROTIK_HOST, MIKROTIK_USERNAME, dan MIKROTIK_PASSWORD di .env sebelum mengaktifkan integrasi MikroTik.');
+        }
+
+        $suspendMode = (string) ($input['mikrotik_suspend_mode'] ?? 'disable');
+        if (!in_array($suspendMode, ['disable', 'profile'], true)) {
+            $suspendMode = 'disable';
+        }
+
+        $defaultProfile = trim((string) ($input['mikrotik_default_profile'] ?? ''));
+        $isolirProfile = trim((string) ($input['mikrotik_isolir_profile'] ?? ''));
+
         $this->settings->setMany([
             'company_name' => trim((string) $input['company_name']),
             'company_tagline' => trim((string) ($input['company_tagline'] ?? '')),
@@ -93,10 +119,34 @@ final class SettingController extends Controller
             'grace_days' => (string) (int) $input['grace_days'],
             'invoice_lead_days' => (string) (int) $input['invoice_lead_days'],
             'midtrans_enabled' => $midtransEnabled,
+            'mikrotik_enabled' => $mikrotikEnabled,
+            'mikrotik_default_profile' => $defaultProfile !== '' ? $defaultProfile : 'default',
+            'mikrotik_isolir_profile' => $isolirProfile !== '' ? $isolirProfile : 'isolir',
+            'mikrotik_suspend_mode' => $suspendMode,
+            'mikrotik_kick_active' => isset($input['mikrotik_kick_active']) ? '1' : '0',
         ]);
 
         $this->logActivity('settings_updated', 'Memperbarui pengaturan aplikasi', (int) $admin['id']);
         Flash::success('Pengaturan berhasil disimpan.');
+        $this->redirect('/admin/pengaturan');
+    }
+
+    public function testMikrotik(): void
+    {
+        $admin = $this->requireAdmin();
+        $service = new MikrotikService(
+            $this->pdo,
+            $this->settings,
+            new \App\Repositories\ActivityLogRepository($this->pdo),
+        );
+        $result = $service->testConnection((int) $admin['id']);
+
+        if ($result['ok']) {
+            Flash::success('Koneksi MikroTik berhasil. ' . $result['message']);
+        } else {
+            Flash::error('Koneksi MikroTik gagal. ' . $result['message']);
+        }
+
         $this->redirect('/admin/pengaturan');
     }
 }

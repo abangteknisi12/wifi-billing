@@ -61,6 +61,8 @@ $router->get('/admin/pelanggan', [CustomerController::class, 'index']);
 $router->get('/admin/pelanggan/{id}', [CustomerController::class, 'show']);
 $router->post('/admin/pelanggan/{id}', [CustomerController::class, 'update']);
 $router->post('/admin/pelanggan/{id}/status', [CustomerController::class, 'updateStatus']);
+$router->post('/admin/pelanggan/{id}/mikrotik', [CustomerController::class, 'syncMikrotik']);
+$router->post('/admin/pelanggan/{id}/mikrotik/hapus', [CustomerController::class, 'removeMikrotik']);
 $router->post('/admin/pelanggan/{id}/password', [CustomerController::class, 'resetPassword']);
 
 $router->get('/admin/paket', [PackageController::class, 'index']);
@@ -86,6 +88,7 @@ $router->post('/admin/pembayaran/{id}/tolak', [AdminPaymentController::class, 'r
 
 $router->get('/admin/pengaturan', [SettingController::class, 'index']);
 $router->post('/admin/pengaturan', [SettingController::class, 'update']);
+$router->post('/admin/pengaturan/mikrotik/test', [SettingController::class, 'testMikrotik']);
 $router->get('/admin/laporan', [ReportController::class, 'index']);
 $router->get('/admin/laporan/export', [ReportController::class, 'export']);
 $router->get('/admin/aktivitas', [ActivityController::class, 'index']);

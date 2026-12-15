@@ -1,5 +1,8 @@
 <?php
 $midtransEnabled = (string) old('midtrans_enabled', $values['midtrans_enabled'] ?? '0') === '1';
+$mikrotikEnabled = (string) old('mikrotik_enabled', $values['mikrotik_enabled'] ?? '0') === '1';
+$mikrotikSuspendMode = (string) old('mikrotik_suspend_mode', $values['mikrotik_suspend_mode'] ?? 'disable');
+$mikrotikKickActive = (string) old('mikrotik_kick_active', $values['mikrotik_kick_active'] ?? '1') === '1';
 $field = static fn (string $key, string $default = ''): string => (string) old($key, $values[$key] ?? $default);
 ?>
 <div class="page-head">
@@ -128,6 +131,65 @@ $field = static fn (string $key, string $default = ''): string => (string) old($
                         <p class="tiny muted mt-1 mb-0">Isi kredensial Midtrans di file <code>.env</code> lalu muat ulang halaman ini untuk mengaktifkan opsi.</p>
                     <?php endif; ?>
                     <p class="tiny muted mt-2 mb-0">URL notifikasi: <code><?= e(url('/payments/midtrans/notification')) ?></code></p>
+                </div>
+            </div>
+
+            <div class="card mb-2">
+                <div class="card__head"><h2>Integrasi MikroTik</h2></div>
+                <div class="card__body">
+                    <div class="notice-strip <?= $mikrotikConfigured ? '' : 'notice-strip--warning' ?>">
+                        <?php if ($mikrotikConfigured): ?>
+                            <?= e(strtoupper($mikrotikSummary['mode'])) ?> &middot; <?= e($mikrotikSummary['host']) ?>:<?= (int) $mikrotikSummary['port'] ?>
+                        <?php else: ?>
+                            Kredensial MikroTik belum diisi di .env.
+                        <?php endif; ?>
+                    </div>
+                    <label class="toggle-row" for="mikrotik_enabled" style="cursor: pointer;">
+                        <span>
+                            <strong style="display: block; font-size: 13px;">Aktifkan integrasi MikroTik</strong>
+                            <span class="tiny muted">Sinkronkan akun PPPoE/hotspot dan isolir otomatis saat menunggak.</span>
+                        </span>
+                        <span class="switch">
+                            <input type="checkbox" id="mikrotik_enabled" name="mikrotik_enabled" value="1" <?= $mikrotikEnabled ? 'checked' : '' ?> <?= $mikrotikConfigured ? '' : 'disabled' ?>>
+                            <span></span>
+                        </span>
+                    </label>
+
+                    <div class="form-field mt-2">
+                        <label for="mikrotik_default_profile">Profil default</label>
+                        <input class="input" id="mikrotik_default_profile" name="mikrotik_default_profile" value="<?= e($field('mikrotik_default_profile', 'default')) ?>" maxlength="64">
+                        <span class="hint">Profil PPPoE/hotspot untuk pelanggan aktif.</span>
+                    </div>
+                    <div class="form-field">
+                        <label for="mikrotik_isolir_profile">Profil isolir</label>
+                        <input class="input" id="mikrotik_isolir_profile" name="mikrotik_isolir_profile" value="<?= e($field('mikrotik_isolir_profile', 'isolir')) ?>" maxlength="64">
+                        <span class="hint">Dipakai bila mode penangguhan = pindah profil.</span>
+                    </div>
+                    <div class="form-field">
+                        <label for="mikrotik_suspend_mode">Mode penangguhan</label>
+                        <select class="select" id="mikrotik_suspend_mode" name="mikrotik_suspend_mode">
+                            <option value="disable" <?= $mikrotikSuspendMode === 'disable' ? 'selected' : '' ?>>Nonaktifkan akun (disable)</option>
+                            <option value="profile" <?= $mikrotikSuspendMode === 'profile' ? 'selected' : '' ?>>Pindahkan ke profil isolir</option>
+                        </select>
+                    </div>
+                    <label class="toggle-row" for="mikrotik_kick_active" style="cursor: pointer;">
+                        <span>
+                            <strong style="display: block; font-size: 13px;">Putuskan sesi aktif saat perubahan</strong>
+                            <span class="tiny muted">Agar perubahan profil/status langsung berlaku.</span>
+                        </span>
+                        <span class="switch">
+                            <input type="checkbox" id="mikrotik_kick_active" name="mikrotik_kick_active" value="1" <?= $mikrotikKickActive ? 'checked' : '' ?>>
+                            <span></span>
+                        </span>
+                    </label>
+
+                    <p class="tiny muted mt-2 mb-0">
+                        Kredensial router disimpan di <code>.env</code> (<code>MIKROTIK_*</code>).
+                        Mode <?= e(strtoupper($mikrotikSummary['mode'])) ?> memakai port <?= (int) $mikrotikSummary['port'] ?>.
+                    </p>
+                    <button class="btn btn-secondary btn-block mt-1" type="submit" formaction="<?= e(url('/admin/pengaturan/mikrotik/test')) ?>" formnovalidate>
+                        Tes Koneksi Router
+                    </button>
                 </div>
             </div>
 
