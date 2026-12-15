@@ -139,7 +139,7 @@ final class RouterOsApiClient implements MikrotikClient
     {
         $active = $this->activePath($serviceType);
 
-        return $this->withConnection(function () use ($active): int {
+        return $this->withConnection(function () use ($active, $username): int {
             $responses = $this->execute([
                 $active . '/print',
                 '?name=' . $username,
