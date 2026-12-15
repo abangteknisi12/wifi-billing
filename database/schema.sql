@@ -46,6 +46,12 @@ CREATE TABLE IF NOT EXISTS customers (
     address VARCHAR(255) NULL,
     city VARCHAR(100) NULL,
     status ENUM('pending', 'active', 'suspended', 'inactive') NOT NULL DEFAULT 'pending',
+    service_type ENUM('none', 'pppoe', 'hotspot') NOT NULL DEFAULT 'none',
+    mikrotik_username VARCHAR(64) NULL,
+    mikrotik_password TEXT NULL,
+    mikrotik_profile VARCHAR(64) NULL,
+    mikrotik_synced_at DATETIME NULL,
+    mikrotik_last_error VARCHAR(255) NULL,
     billing_day TINYINT UNSIGNED NOT NULL DEFAULT 1,
     next_invoice_date DATE NULL,
     auto_suspended TINYINT(1) NOT NULL DEFAULT 0,
@@ -56,7 +62,9 @@ CREATE TABLE IF NOT EXISTS customers (
     PRIMARY KEY (id),
     UNIQUE KEY uniq_customers_user (user_id),
     UNIQUE KEY uniq_customers_code (customer_code),
+    UNIQUE KEY uniq_customers_mikrotik_username (mikrotik_username),
     KEY idx_customers_status (status),
+    KEY idx_customers_service (service_type),
     KEY idx_customers_package (package_id),
     KEY idx_customers_next_invoice (next_invoice_date),
     CONSTRAINT fk_customers_user
@@ -173,6 +181,14 @@ CREATE TABLE IF NOT EXISTS sequences (
     value BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (name)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    migration VARCHAR(190) NOT NULL,
+    applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (migration)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci;

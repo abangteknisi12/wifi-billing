@@ -23,6 +23,16 @@ $config['midtrans'] = [
     'client_key' => 'SB-Mid-client-test',
     'production' => false,
 ];
+$config['mikrotik'] = [
+    'mode' => 'api',
+    'host' => '',
+    'port' => 0,
+    'username' => '',
+    'password' => '',
+    'ssl' => false,
+    'verify_tls' => true,
+    'timeout' => 2,
+];
 $config['settings']['installation_fee'] = '150000';
 $config['settings']['installation_due_days'] = '3';
 $config['settings']['grace_days'] = '3';

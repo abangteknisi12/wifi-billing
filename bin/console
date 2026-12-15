@@ -140,19 +140,70 @@ function commandDbInit(): void
     }
 
     $pdo = connect();
-    $schema = (string) file_get_contents(dirname(__DIR__) . '/database/schema.sql');
-    $schema = preg_replace('/^\s*--.*$/m', '', $schema) ?? $schema;
-
-    $statements = array_values(array_filter(
-        array_map('trim', preg_split('/;\s*(?:\r?\n|$)/', $schema) ?: []),
-        static fn (string $statement): bool => $statement !== '',
-    ));
+    $statements = splitSql((string) file_get_contents(dirname(__DIR__) . '/database/schema.sql'));
 
     foreach ($statements as $statement) {
         $pdo->exec($statement);
     }
 
     output('Skema database berhasil diterapkan (' . count($statements) . ' pernyataan).');
+
+    $applied = runMigrations($pdo);
+    output($applied > 0 ? $applied . ' migrasi database diterapkan.' : 'Migrasi database sudah terbaru.');
+}
+
+function commandDbMigrate(): void
+{
+    $pdo = connect();
+    $applied = runMigrations($pdo);
+    output($applied > 0 ? $applied . ' migrasi database diterapkan.' : 'Migrasi database sudah terbaru.');
+}
+
+function splitSql(string $sql): array
+{
+    $sql = preg_replace('/^\s*--.*$/m', '', $sql) ?? $sql;
+
+    return array_values(array_filter(
+        array_map('trim', preg_split('/;\s*(?:\r?\n|$)/', $sql) ?: []),
+        static fn (string $statement): bool => $statement !== '',
+    ));
+}
+
+function runMigrations(PDO $pdo): int
+{
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS schema_migrations (
+            migration VARCHAR(190) NOT NULL,
+            applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (migration)
+        ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci'
+    );
+
+    $files = glob(dirname(__DIR__) . '/database/migrations/*.sql') ?: [];
+    sort($files, SORT_STRING);
+
+    $applied = $pdo->query('SELECT migration FROM schema_migrations')->fetchAll(PDO::FETCH_COLUMN);
+    $applied = array_map('strval', $applied ?: []);
+    $count = 0;
+
+    foreach ($files as $file) {
+        $name = basename($file);
+
+        if (in_array($name, $applied, true)) {
+            continue;
+        }
+
+        foreach (splitSql((string) file_get_contents($file)) as $statement) {
+            $pdo->exec($statement);
+        }
+
+        $statement = $pdo->prepare('INSERT INTO schema_migrations (migration) VALUES (?)');
+        $statement->execute([$name]);
+        output('Migrasi diterapkan: ' . $name);
+        $count++;
+    }
+
+    return $count;
 }
 
 function commandDbSeed(): void
@@ -293,7 +344,8 @@ function showHelp(): void
     output('Penggunaan: php bin/console <perintah> [opsi]');
     output('');
     output('Perintah:');
-    output('  db:init                        Buat database (jika diizinkan) dan terapkan skema');
+    output('  db:init                        Buat database (jika diizinkan), terapkan skema, dan migrasi');
+    output('  db:migrate                     Terapkan migrasi database yang belum dijalankan');
     output('  db:seed                        Isi pengaturan awal dan buat admin dari .env');
     output('  user:create-admin              Buat admin baru (interaktif atau opsi)');
     output('  demo:seed                      Tambahkan 3 paket internet contoh');
@@ -309,6 +361,7 @@ $options = parseOptions(array_slice($argv, 2));
 try {
     match ($command) {
         'db:init' => commandDbInit(),
+        'db:migrate' => commandDbMigrate(),
         'db:seed' => commandDbSeed(),
         'user:create-admin' => commandUserCreateAdmin($options),
         'demo:seed' => commandDemoSeed(),

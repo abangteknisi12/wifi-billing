@@ -178,7 +178,7 @@ final class Validator
      */
     public function safeOld(): array
     {
-        $hidden = ['password', 'password_confirmation', '_token'];
+        $hidden = ['password', 'password_confirmation', 'mikrotik_password', '_token'];
         $old = $this->data;
 
         foreach ($hidden as $field) {

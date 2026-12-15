@@ -195,6 +195,54 @@ final class CustomerRepository
         $statement->execute([$packageId, $id]);
     }
 
+    public function updateMikrotik(
+        int $id,
+        string $serviceType,
+        ?string $username,
+        ?string $encryptedPassword,
+        ?string $profile,
+    ): void {
+        if ($encryptedPassword === null) {
+            $statement = $this->pdo->prepare(
+                'UPDATE customers SET service_type = ?, mikrotik_username = ?, mikrotik_profile = ? WHERE id = ?'
+            );
+            $statement->execute([$serviceType, $username, $profile, $id]);
+
+            return;
+        }
+
+        $statement = $this->pdo->prepare(
+            'UPDATE customers
+             SET service_type = ?, mikrotik_username = ?, mikrotik_password = ?, mikrotik_profile = ?
+             WHERE id = ?'
+        );
+        $statement->execute([$serviceType, $username, $encryptedPassword, $profile, $id]);
+    }
+
+    public function markMikrotikSynced(int $id, ?string $error = null): void
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE customers SET mikrotik_synced_at = NOW(), mikrotik_last_error = ? WHERE id = ?'
+        );
+        $statement->execute([$error !== null ? mb_substr($error, 0, 255) : null, $id]);
+    }
+
+    public function mikrotikUsernameExists(string $username, ?int $exceptCustomerId = null): bool
+    {
+        $sql = 'SELECT COUNT(*) FROM customers WHERE mikrotik_username = ?';
+        $params = [$username];
+
+        if ($exceptCustomerId !== null) {
+            $sql .= ' AND id <> ?';
+            $params[] = $exceptCustomerId;
+        }
+
+        $statement = $this->pdo->prepare($sql);
+        $statement->execute($params);
+
+        return (int) $statement->fetchColumn() > 0;
+    }
+
     public function setStatus(int $id, string $status, bool $autoSuspended = false): void
     {
         $statement = $this->pdo->prepare(
@@ -262,8 +310,8 @@ final class CustomerRepository
         $search = trim((string) ($filters['q'] ?? ''));
         if ($search !== '') {
             $like = '%' . $search . '%';
-            $clauses[] = '(c.customer_code LIKE ? OR u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)';
-            array_push($params, $like, $like, $like, $like);
+            $clauses[] = '(c.customer_code LIKE ? OR u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR c.mikrotik_username LIKE ?)';
+            array_push($params, $like, $like, $like, $like, $like);
         }
 
         $status = (string) ($filters['status'] ?? '');
