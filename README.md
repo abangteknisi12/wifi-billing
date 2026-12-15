@@ -22,6 +22,9 @@ ganti `server_name` dan `APP_URL` jika memakai domain sendiri).
 - **Penagihan otomatis** — cron harian membuat tagihan bulanan, menangguhkan
   pelanggan yang melewati masa tenggang, dan mengaktifkan kembali otomatis
   setelah tunggakan lunas.
+- **Integrasi MikroTik (opsional)** — sinkronisasi akun PPPoE/hotspot, isolir
+  otomatis saat menunggak (disable atau pindah profil), dan aktivasi kembali
+  setelah lunas. Mendukung RouterOS API (v6/v7) dan REST API (v7).
 - **Panel admin** — data pelanggan, paket, tagihan (termasuk tagihan manual),
   pembayaran, laporan bulanan, log aktivitas, dan pengaturan aplikasi.
 - **Keamanan dasar** — PDO prepared statement, escape HTML (`e()`), CSRF token,
@@ -45,11 +48,12 @@ app/
   Controllers/        Controller publik, pelanggan, admin, webhook
   Http/               Router, controller base, HttpException
   Repositories/       Akses data (PDO prepared statements)
-  Services/           Registrasi, invoice, pembayaran, penagihan, Midtrans
-  Support/            Config, Env, session, CSRF, flash, validator, helper
-bin/console           CLI: db:init, db:seed, user:create-admin, demo:seed, billing:run
+  Services/           Registrasi, invoice, pembayaran, penagihan, Midtrans, MikroTik
+  Support/            Config, Env, session, CSRF, flash, validator, helper, enkripsi
+bin/console           CLI: db:init, db:migrate, db:seed, billing:run, mikrotik:test, mikrotik:sync
 config/app.php        Konfigurasi dan nilai awal pengaturan
 database/schema.sql   Skema database (idempoten)
+database/migrations/  Migrasi inkremental untuk database yang sudah berjalan
 public/               Front controller dan aset
 routes/web.php        Peta route aplikasi
 tests/                Unit & integration test PHPUnit
@@ -82,6 +86,11 @@ Buka <http://127.0.0.1:8080>. Panel admin ada di `/admin`, portal pelanggan di
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Admin awal untuk `db:seed` |
 | `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY` | Kredensial Midtrans |
 | `MIDTRANS_IS_PRODUCTION` | `true` untuk mode produksi Midtrans |
+| `MIKROTIK_MODE` | `api` (port 8728/8729) atau `rest` (RouterOS v7, port 80/443) |
+| `MIKROTIK_HOST`, `MIKROTIK_PORT` | Alamat router; port `0` memakai default sesuai mode/TLS |
+| `MIKROTIK_USERNAME`, `MIKROTIK_PASSWORD` | Akun API router dengan izin PPP/hotspot |
+| `MIKROTIK_SSL`, `MIKROTIK_TLS_VERIFY` | Aktifkan TLS dan verifikasi sertifikat |
+| `MIKROTIK_TIMEOUT` | Batas waktu koneksi (detik, default 5) |
 
 Jangan pernah commit file `.env`. Semua kredensial hanya berada di `.env` atau
 secret manager.
@@ -91,10 +100,13 @@ secret manager.
 ```bash
 php bin/console help
 php bin/console db:init
+php bin/console db:migrate
 php bin/console db:seed
 php bin/console user:create-admin --name="Admin" --email=admin@domain.tld --password="rahasia123"
 php bin/console demo:seed
 php bin/console billing:run
+php bin/console mikrotik:test
+php bin/console mikrotik:sync --id=12
 ```
 
 ## Alur pembayaran
@@ -120,6 +132,51 @@ php bin/console billing:run
 3. Daftarkan URL notifikasi di dashboard Midtrans:
    `https://domain-anda/payments/midtrans/notification`.
 4. Mode sandbox: `MIDTRANS_IS_PRODUCTION=false`.
+
+## MikroTik
+
+Integrasi bersifat opsional: aplikasi tetap berjalan normal bila router tidak
+dapat dijangkau. Kegagalan sinkronisasi dicatat di kolom
+`customers.mikrotik_last_error` dan tidak membatalkan pembayaran atau penagihan.
+
+1. Buat user API di router (Group: `full` atau minimal akses PPP, Hotspot, dan
+   System). Untuk mode `api`, aktifkan service `api` (port 8728) atau
+   `api-ssl` (8729) di **IP → Services**. Untuk mode `rest`, aktifkan `www`
+   atau `www-ssl` (khusus RouterOS v7).
+2. Isi variabel `MIKROTIK_*` di `.env`, lalu jalankan
+   `php bin/console mikrotik:test`.
+3. Buka **Admin → Pengaturan → Integrasi MikroTik**: aktifkan integrasi, atur
+   profil default, profil isolir, dan mode penangguhan
+   (`disable` atau pindah ke profil isolir). Gunakan tombol **Tes Koneksi Router**.
+4. Di detail pelanggan, pilih layanan **PPPoE/Hotspot**, isi username, password,
+   dan profil (opsional), lalu simpan. Password disimpan terenkripsi
+   (AES-256-GCM dengan `APP_KEY`).
+5. Sinkronisasi berjalan otomatis saat pelanggan diaktifkan, ditangguhkan,
+   diaktifkan kembali, atau setelah pembayaran instalasi lunas. Tombol
+   **Sinkronkan Sekarang** tersedia untuk sinkronisasi manual; perintah
+   `php bin/console mikrotik:sync` menyinkronkan seluruh pelanggan.
+
+Catatan operasional:
+
+- `mikrotik_suspend_mode=disable` menonaktifkan akun; `profile` memindahkan akun
+  ke profil isolir tanpa menonaktifkannya.
+- Bila `mikrotik_kick_active=1`, sesi aktif diputus setelah perubahan profil atau
+  status agar langsung berlaku.
+- Saat pelanggan mengubah password layanan, password baru ikut dikirim ke
+  router; sinkronisasi rutin tidak menimpa password yang diubah manual di router.
+- Jika router sempat offline saat penangguhan otomatis, jalankan
+  `php bin/console mikrotik:sync` setelah router kembali normal.
+
+### Migrasi database
+
+Database lama dapat diperbarui tanpa menghapus data:
+
+```bash
+php bin/console db:migrate
+```
+
+Migrasi yang sudah dijalankan dicatat di tabel `schema_migrations`. `db:init`
+juga menjalankan seluruh migrasi yang belum diterapkan.
 
 ## Deployment
 

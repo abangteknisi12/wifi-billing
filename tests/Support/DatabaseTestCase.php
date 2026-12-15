@@ -90,6 +90,16 @@ abstract class DatabaseTestCase extends TestCase
             $customers->setStatus($customerId, (string) $overrides['status']);
         }
 
+        if (isset($overrides['service_type'])) {
+            $customers->updateMikrotik(
+                $customerId,
+                (string) $overrides['service_type'],
+                isset($overrides['mikrotik_username']) ? (string) $overrides['mikrotik_username'] : null,
+                isset($overrides['mikrotik_password']) ? (string) $overrides['mikrotik_password'] : null,
+                isset($overrides['mikrotik_profile']) ? (string) $overrides['mikrotik_profile'] : null,
+            );
+        }
+
         return $customers->findById($customerId) ?? throw new RuntimeException('Pelanggan uji gagal dibuat.');
     }
 
@@ -116,6 +126,22 @@ abstract class DatabaseTestCase extends TestCase
 
             if ($statement !== '') {
                 $this->pdo->exec($statement);
+            }
+        }
+
+        $migrations = glob(dirname(__DIR__, 2) . '/database/migrations/*.sql') ?: [];
+        sort($migrations, SORT_STRING);
+
+        foreach ($migrations as $migration) {
+            $sql = (string) file_get_contents($migration);
+            $sql = preg_replace('/^\s*--.*$/m', '', $sql) ?? $sql;
+
+            foreach (preg_split('/;\s*(?:\r?\n|$)/', $sql) ?: [] as $statement) {
+                $statement = trim($statement);
+
+                if ($statement !== '') {
+                    $this->pdo->exec($statement);
+                }
             }
         }
 

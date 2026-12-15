@@ -11,10 +11,14 @@ use App\Repositories\PaymentRepository;
 use App\Repositories\SettingRepository;
 use App\Services\InvoiceService;
 use App\Services\MidtransClient;
+use App\Services\MikrotikException;
+use App\Services\MikrotikService;
 use App\Services\PaymentService;
 use App\Support\BillingDates;
+use App\Support\Encrypter;
 use RuntimeException;
 use Tests\Support\DatabaseTestCase;
+use Tests\Support\FakeMikrotikClient;
 
 final class PaymentServiceTest extends DatabaseTestCase
 {
@@ -230,6 +234,82 @@ final class PaymentServiceTest extends DatabaseTestCase
         ]);
     }
 
+    public function testInstallationPaymentProvisionsMikrotikAccount(): void
+    {
+        $settings = new SettingRepository($this->pdo);
+        $settings->setMany([
+            'mikrotik_enabled' => '1',
+            'mikrotik_default_profile' => 'default',
+        ]);
+        $encrypter = new Encrypter('kunci-rahasia-uji');
+        $client = new FakeMikrotikClient();
+
+        $package = $this->createPackage(['price' => 175000]);
+        $customer = $this->createCustomer([
+            'package' => $package,
+            'status' => 'pending',
+            'billing_day' => 14,
+            'next_invoice_date' => date('Y-m-d'),
+            'service_type' => 'pppoe',
+            'mikrotik_username' => 'budi-pppoe',
+            'mikrotik_password' => $encrypter->encrypt('rahasia123'),
+        ]);
+        $invoice = $this->makeInstallationInvoice($customer, $package);
+        $service = $this->serviceWithMikrotik($settings, $client, $encrypter);
+
+        $payment = $service->startManual($invoice, $customer);
+        $service->verifyManual((int) $payment['id'], 1);
+
+        $created = $client->callsOf('createUser');
+        self::assertCount(1, $created);
+        self::assertSame('budi-pppoe', $created[0]['username']);
+        self::assertSame('rahasia123', $created[0]['password']);
+        self::assertFalse($created[0]['disabled']);
+
+        $after = (new CustomerRepository($this->pdo))->findById((int) $customer['id']);
+        self::assertNotNull($after);
+        self::assertSame('active', $after['status']);
+        self::assertNotNull($after['mikrotik_synced_at']);
+    }
+
+    public function testInstallationPaymentSucceedsWhenRouterIsUnreachable(): void
+    {
+        $settings = new SettingRepository($this->pdo);
+        $settings->setMany(['mikrotik_enabled' => '1']);
+        $encrypter = new Encrypter('kunci-rahasia-uji');
+        $client = new FakeMikrotikClient();
+        $client->exception = new MikrotikException('Router offline.');
+
+        $package = $this->createPackage(['price' => 175000]);
+        $customer = $this->createCustomer([
+            'package' => $package,
+            'status' => 'pending',
+            'billing_day' => 14,
+            'next_invoice_date' => date('Y-m-d'),
+            'service_type' => 'pppoe',
+            'mikrotik_username' => 'budi-pppoe',
+            'mikrotik_password' => $encrypter->encrypt('rahasia123'),
+        ]);
+        $invoice = $this->makeInstallationInvoice($customer, $package);
+        $service = $this->serviceWithMikrotik($settings, $client, $encrypter);
+
+        $payment = $service->startManual($invoice, $customer);
+        $service->verifyManual((int) $payment['id'], 1);
+
+        $paymentAfter = (new PaymentRepository($this->pdo))->find((int) $payment['id']);
+        self::assertNotNull($paymentAfter);
+        self::assertSame('paid', $paymentAfter['status']);
+
+        $invoiceAfter = (new InvoiceRepository($this->pdo))->find((int) $invoice['id']);
+        self::assertNotNull($invoiceAfter);
+        self::assertSame('paid', $invoiceAfter['status']);
+
+        $customerAfter = (new CustomerRepository($this->pdo))->findById((int) $customer['id']);
+        self::assertNotNull($customerAfter);
+        self::assertSame('active', $customerAfter['status']);
+        self::assertSame('Router offline.', $customerAfter['mikrotik_last_error']);
+    }
+
     /**
      * @param array<string, mixed> $customer
      * @param array<string, mixed> $package
@@ -268,6 +348,25 @@ final class PaymentServiceTest extends DatabaseTestCase
             $this->pdo,
             new SettingRepository($this->pdo),
             new ActivityLogRepository($this->pdo),
+        );
+    }
+
+    private function serviceWithMikrotik(
+        SettingRepository $settings,
+        FakeMikrotikClient $client,
+        Encrypter $encrypter,
+    ): PaymentService {
+        return new PaymentService(
+            $this->pdo,
+            $settings,
+            new ActivityLogRepository($this->pdo),
+            new MikrotikService(
+                $this->pdo,
+                $settings,
+                new ActivityLogRepository($this->pdo),
+                $client,
+                $encrypter,
+            ),
         );
     }
 }
