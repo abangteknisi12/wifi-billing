@@ -4,6 +4,27 @@ $mikrotikEnabled = (string) old('mikrotik_enabled', $values['mikrotik_enabled'] 
 $mikrotikSuspendMode = (string) old('mikrotik_suspend_mode', $values['mikrotik_suspend_mode'] ?? 'disable');
 $mikrotikKickActive = (string) old('mikrotik_kick_active', $values['mikrotik_kick_active'] ?? '1') === '1';
 $field = static fn (string $key, string $default = ''): string => (string) old($key, $values[$key] ?? $default);
+$accountRows = old('accounts', $accounts ?? []);
+$accountRows = is_array($accountRows) ? array_values(array_filter($accountRows, 'is_array')) : [];
+$normalizedAccounts = [];
+
+foreach ($accountRows as $account) {
+    $normalizedAccounts[] = [
+        'label' => (string) ($account['label'] ?? ''),
+        'number' => (string) ($account['number'] ?? ''),
+        'holder' => (string) ($account['holder'] ?? ''),
+        'type' => (($account['type'] ?? 'bank') === 'ewallet') ? 'ewallet' : 'bank',
+    ];
+}
+
+$accountRows = $normalizedAccounts !== [] ? $normalizedAccounts : [
+    ['label' => '', 'number' => '', 'holder' => '', 'type' => 'bank'],
+];
+$paymentNote = (string) old('payment_note', $values['payment_note'] ?? '');
+$supportWebsite = (string) old('support_website', $values['support_website'] ?? '');
+$supportWhatsapp = (string) old('support_whatsapp', $values['support_whatsapp'] ?? '');
+$supportCs = (string) old('support_cs', $values['support_cs'] ?? '');
+$qrUrl = (string) ($qrUrl ?? '');
 ?>
 <div class="page-head">
     <div>
@@ -13,7 +34,7 @@ $field = static fn (string $key, string $default = ''): string => (string) old($
     <a class="btn btn-secondary" href="<?= e(url('/')) ?>" target="_blank" rel="noopener">Lihat Website</a>
 </div>
 
-<form method="post" action="<?= e(url('/admin/pengaturan')) ?>">
+<form method="post" action="<?= e(url('/admin/pengaturan')) ?>" enctype="multipart/form-data">
     <?= csrf_field() ?>
     <div class="admin-grid">
         <div>
@@ -51,23 +72,86 @@ $field = static fn (string $key, string $default = ''): string => (string) old($
             </div>
 
             <div class="card mb-2">
-                <div class="card__head"><h2>Rekening pembayaran manual</h2></div>
+                <div class="card__head">
+                    <h2>Rekening &amp; QRIS</h2>
+                    <span class="tiny muted">Tampil di halaman pembayaran pelanggan</span>
+                </div>
+                <div class="card__body">
+                    <p class="small muted">Tambahkan rekening bank dan e-wallet. Nomor rekening dapat disalin pelanggan langsung dari portal.</p>
+                    <div class="account-list-editor" data-account-rows>
+                        <?php foreach ($accountRows as $index => $account): ?>
+                            <div class="account-row" data-account-row>
+                                <div class="form-field">
+                                    <label>Nama bank / e-wallet
+                                        <input class="input" name="accounts[<?= (int) $index ?>][label]" value="<?= e($account['label']) ?>" maxlength="40" placeholder="BRI" required>
+                                    </label>
+                                </div>
+                                <div class="form-field">
+                                    <label>Nomor rekening
+                                        <input class="input" name="accounts[<?= (int) $index ?>][number]" value="<?= e($account['number']) ?>" maxlength="40" placeholder="0123456789" inputmode="numeric" required>
+                                    </label>
+                                </div>
+                                <div class="form-field">
+                                    <label>Atas nama
+                                        <input class="input" name="accounts[<?= (int) $index ?>][holder]" value="<?= e($account['holder']) ?>" maxlength="120" placeholder="Nama pemilik rekening">
+                                    </label>
+                                </div>
+                                <div class="form-field">
+                                    <label>Jenis
+                                        <select class="select" name="accounts[<?= (int) $index ?>][type]">
+                                            <option value="bank" <?= $account['type'] === 'bank' ? 'selected' : '' ?>>Bank</option>
+                                            <option value="ewallet" <?= $account['type'] === 'ewallet' ? 'selected' : '' ?>>E-wallet</option>
+                                        </select>
+                                    </label>
+                                </div>
+                                <button class="btn btn-ghost btn-sm account-row__remove" type="button" data-remove-account>Hapus</button>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" type="button" data-add-account>+ Tambah rekening</button>
+
+                    <div class="form-grid mt-2">
+                        <div class="form-field form-field--full">
+                            <label for="payment_note">Catatan pembayaran</label>
+                            <textarea class="input" id="payment_note" name="payment_note" rows="3" maxlength="1000"><?= e($paymentNote) ?></textarea>
+                            <span class="hint">Tampil di atas daftar rekening pada portal pelanggan.</span>
+                            <?php if (error('payment_note')): ?><span class="field-error"><?= e(error('payment_note')) ?></span><?php endif; ?>
+                        </div>
+                        <div class="form-field form-field--full">
+                            <label for="payment_qr">Gambar QRIS</label>
+                            <?php if ($qrUrl !== ''): ?>
+                                <div class="qr-preview">
+                                    <img src="<?= e($qrUrl) ?>" alt="Pratinjau QRIS">
+                                    <span class="hint">QRIS aktif. Unggah gambar baru untuk mengganti.</span>
+                                </div>
+                            <?php endif; ?>
+                            <input class="input" id="payment_qr" name="payment_qr" type="file" accept=".jpg,.jpeg,.png,.webp" data-file-input>
+                            <span class="hint" data-file-label>Belum ada berkas dipilih</span>
+                            <span class="hint">JPG, PNG, atau WEBP. Maksimal 4 MB.</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-2">
+                <div class="card__head"><h2>Kontak bantuan</h2></div>
                 <div class="card__body">
                     <div class="form-grid">
                         <div class="form-field">
-                            <label for="bank_name">Nama bank</label>
-                            <input class="input" id="bank_name" name="bank_name" value="<?= e($field('bank_name')) ?>" required maxlength="60">
-                            <?php if (error('bank_name')): ?><span class="field-error"><?= e(error('bank_name')) ?></span><?php endif; ?>
+                            <label for="support_whatsapp">WhatsApp bantuan</label>
+                            <input class="input" id="support_whatsapp" name="support_whatsapp" value="<?= e($supportWhatsapp) ?>" maxlength="32" placeholder="082284665609">
+                            <span class="hint">Tampil di footer dan halaman pembayaran.</span>
+                            <?php if (error('support_whatsapp')): ?><span class="field-error"><?= e(error('support_whatsapp')) ?></span><?php endif; ?>
                         </div>
                         <div class="form-field">
-                            <label for="bank_account_number">Nomor rekening</label>
-                            <input class="input" id="bank_account_number" name="bank_account_number" value="<?= e($field('bank_account_number')) ?>" required maxlength="60">
-                            <?php if (error('bank_account_number')): ?><span class="field-error"><?= e(error('bank_account_number')) ?></span><?php endif; ?>
+                            <label for="support_cs">Nomor CS</label>
+                            <input class="input" id="support_cs" name="support_cs" value="<?= e($supportCs) ?>" maxlength="32" placeholder="085173355609">
+                            <?php if (error('support_cs')): ?><span class="field-error"><?= e(error('support_cs')) ?></span><?php endif; ?>
                         </div>
                         <div class="form-field form-field--full">
-                            <label for="bank_account_name">Nama pemilik rekening</label>
-                            <input class="input" id="bank_account_name" name="bank_account_name" value="<?= e($field('bank_account_name')) ?>" required maxlength="120">
-                            <?php if (error('bank_account_name')): ?><span class="field-error"><?= e(error('bank_account_name')) ?></span><?php endif; ?>
+                            <label for="support_website">Website pendukung</label>
+                            <input class="input" id="support_website" name="support_website" type="url" value="<?= e($supportWebsite) ?>" maxlength="190" placeholder="https://hfmedia.my.id">
+                            <?php if (error('support_website')): ?><span class="field-error"><?= e(error('support_website')) ?></span><?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -215,3 +299,72 @@ $field = static fn (string $key, string $default = ''): string => (string) old($
         </aside>
     </div>
 </form>
+
+<template id="account-row-template">
+    <div class="account-row" data-account-row>
+        <div class="form-field">
+            <label>Nama bank / e-wallet
+                <input class="input" name="accounts[__INDEX__][label]" value="" maxlength="40" placeholder="BRI" required>
+            </label>
+        </div>
+        <div class="form-field">
+            <label>Nomor rekening
+                <input class="input" name="accounts[__INDEX__][number]" value="" maxlength="40" placeholder="0123456789" inputmode="numeric" required>
+            </label>
+        </div>
+        <div class="form-field">
+            <label>Atas nama
+                <input class="input" name="accounts[__INDEX__][holder]" value="" maxlength="120" placeholder="Nama pemilik rekening">
+            </label>
+        </div>
+        <div class="form-field">
+            <label>Jenis
+                <select class="select" name="accounts[__INDEX__][type]">
+                    <option value="bank">Bank</option>
+                    <option value="ewallet">E-wallet</option>
+                </select>
+            </label>
+        </div>
+        <button class="btn btn-ghost btn-sm account-row__remove" type="button" data-remove-account>Hapus</button>
+    </div>
+</template>
+
+<script>
+(function () {
+    'use strict';
+
+    const list = document.querySelector('[data-account-rows]');
+    const template = document.getElementById('account-row-template');
+    const addButton = document.querySelector('[data-add-account]');
+
+    addButton?.addEventListener('click', function () {
+        if (!list || !template) return;
+
+        const indexes = Array.from(list.querySelectorAll('[name^="accounts["]')).map(function (element) {
+            const match = element.name.match(/^accounts\[(\d+)\]/);
+            return match ? Number(match[1]) : 0;
+        });
+        const nextIndex = indexes.length > 0 ? Math.max.apply(null, indexes) + 1 : 0;
+        const fragment = template.content.cloneNode(true);
+
+        fragment.querySelectorAll('[name*="__INDEX__"]').forEach(function (input) {
+            input.name = input.name.replace('__INDEX__', String(nextIndex));
+        });
+
+        list.appendChild(fragment);
+        list.lastElementChild?.querySelector('input')?.focus();
+    });
+
+    list?.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-remove-account]');
+        if (!button) return;
+
+        if (list.querySelectorAll('[data-account-row]').length <= 1) {
+            window.alert('Minimal satu rekening harus tetap ada.');
+            return;
+        }
+
+        button.closest('[data-account-row]')?.remove();
+    });
+})();
+</script>

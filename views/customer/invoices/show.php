@@ -14,11 +14,6 @@ foreach ($payments as $payment) {
         $paidPayment ??= $payment;
     }
 }
-
-$companyName = (string) ($settings['company_name'] ?? 'NetBill');
-$bankName = (string) ($settings['bank_name'] ?? '');
-$bankNumber = (string) ($settings['bank_account_number'] ?? '');
-$bankOwner = (string) ($settings['bank_account_name'] ?? '');
 ?>
 <div class="breadcrumb">
     <a href="<?= e(url('/portal')) ?>">Dashboard</a>
@@ -214,38 +209,11 @@ $bankOwner = (string) ($settings['bank_account_name'] ?? '');
 
                         <div class="pay-option">
                             <div class="pay-option__head">
-                                <strong>Transfer bank manual</strong>
+                                <strong>Transfer bank / e-wallet</strong>
                                 <span class="badge badge--neutral">Manual</span>
                             </div>
-                            <?php if ($bankName !== '' && $bankNumber !== ''): ?>
-                                <div class="bank-box">
-                                    <div class="bank-box__row">
-                                        <span>Bank</span>
-                                        <strong><?= e($bankName) ?></strong>
-                                    </div>
-                                    <div class="bank-box__row">
-                                        <span>Nomor rekening</span>
-                                        <span>
-                                            <strong><?= e($bankNumber) ?></strong>
-                                            <button class="copy-btn" type="button" data-copy="<?= e($bankNumber) ?>">Salin</button>
-                                        </span>
-                                    </div>
-                                    <div class="bank-box__row">
-                                        <span>Atas nama</span>
-                                        <strong><?= e($bankOwner) ?></strong>
-                                    </div>
-                                    <div class="bank-box__row">
-                                        <span>Nominal</span>
-                                        <span>
-                                            <strong><?= money($invoice['total']) ?></strong>
-                                            <button class="copy-btn" type="button" data-copy="<?= (int) $invoice['total'] ?>">Salin</button>
-                                        </span>
-                                    </div>
-                                </div>
-                                <p class="small muted">Cantumkan nomor tagihan <strong><?= e($invoice['invoice_number']) ?></strong> pada berita transfer, lalu unggah bukti.</p>
-                            <?php else: ?>
-                                <p class="small">Hubungi admin untuk informasi rekening pembayaran.</p>
-                            <?php endif; ?>
+                            <?php $this->partial('partials/payment-accounts', ['settings' => $settings]); ?>
+                            <p class="small muted">Cantumkan nomor tagihan <strong><?= e($invoice['invoice_number']) ?></strong> pada berita transfer, lalu unggah bukti.</p>
                             <form method="post" action="<?= e(url('/portal/tagihan/' . $invoice['id'] . '/bayar')) ?>">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="method" value="manual">

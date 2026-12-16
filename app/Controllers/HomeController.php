@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Auth\Auth;
 use App\Http\Controller;
+use App\Http\HttpException;
 use App\Repositories\CustomerRepository;
 use App\Repositories\PackageRepository;
 use App\Repositories\UserRepository;
@@ -30,6 +31,29 @@ final class HomeController extends Controller
             'lowestPrice' => $prices !== [] ? min($prices) : 0,
             'pageTitle' => 'Internet Cepat & Tagihan Mudah',
         ]);
+    }
+
+    public function paymentQr(): void
+    {
+        $file = basename((string) $this->settings->get('payment_qr_file'));
+        $path = dirname(__DIR__, 2) . '/storage/payment/' . $file;
+
+        if ($file === '' || !is_file($path)) {
+            header('Location: ' . asset('img/qris-hf-media.jpg'), true, 302);
+            exit;
+        }
+
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($path) ?: '';
+
+        if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            throw new HttpException(404, 'Gambar QR tidak ditemukan.');
+        }
+
+        header('Content-Type: ' . $mime);
+        header('Content-Length: ' . (string) filesize($path));
+        header('Cache-Control: public, max-age=300');
+        readfile($path);
+        exit;
     }
 
     public function registerForm(): void

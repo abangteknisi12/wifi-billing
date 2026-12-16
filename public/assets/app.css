@@ -3247,3 +3247,215 @@ button {
         scroll-behavior: auto !important;
     }
 }
+
+/* ==========================================================================
+   Rekening pembayaran, QRIS, dan kontak bantuan
+   ========================================================================== */
+
+.payment-note {
+    margin: 0 0 .8rem;
+    padding: .65rem .75rem;
+    border-left: 3px solid var(--primary);
+    border-radius: 0 8px 8px 0;
+    background: var(--primary-soft);
+    color: var(--primary-dark);
+    font-size: 12.5px;
+    white-space: pre-line;
+}
+
+.qr-panel {
+    display: flex;
+    align-items: center;
+    gap: .85rem;
+    margin-bottom: 1rem;
+    padding: .8rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+}
+
+.qr-panel img {
+    width: 96px;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+}
+
+.qr-panel strong {
+    display: block;
+    font-size: 13px;
+}
+
+.qr-panel p {
+    margin: .2rem 0 0;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.bank-list {
+    display: grid;
+    gap: .7rem;
+    margin-bottom: 1rem;
+}
+
+.bank-list__group {
+    display: grid;
+    gap: .4rem;
+}
+
+.bank-list__title {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.bank-item {
+    padding: .55rem .7rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+}
+
+.bank-item__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.bank-item__head strong {
+    color: var(--ink);
+    font-size: 13px;
+}
+
+.bank-item__number {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-top: .2rem;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: .02em;
+}
+
+.bank-item__holder {
+    margin-top: .1rem;
+    color: var(--muted);
+    font-size: 11.5px;
+}
+
+.contact-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    margin-top: .7rem;
+}
+
+.qr-preview {
+    display: flex;
+    align-items: center;
+    gap: .8rem;
+    margin-bottom: .6rem;
+}
+
+.qr-preview img {
+    width: 90px;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+}
+
+.account-list-editor {
+    display: grid;
+    gap: .7rem;
+    margin-bottom: .8rem;
+}
+
+.account-row {
+    display: grid;
+    grid-template-columns: 1.1fr 1.1fr 1fr 130px auto;
+    gap: .6rem;
+    align-items: end;
+    padding: .7rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-soft);
+}
+
+.account-row .form-field {
+    margin-bottom: 0;
+}
+
+.account-row label {
+    display: flex;
+    flex-direction: column;
+    gap: .3rem;
+    color: var(--ink-soft);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.account-row__remove {
+    margin-bottom: 0;
+}
+
+.print-pay {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+}
+
+.print-pay__accounts {
+    flex: 1;
+}
+
+.print-pay__table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10px;
+}
+
+.print-pay__table th,
+.print-pay__table td {
+    padding: .2rem .3rem;
+    border-bottom: 1px solid #e5e7eb;
+    text-align: left;
+}
+
+.print-pay__qr {
+    width: 96px;
+    text-align: center;
+    font-size: 9px;
+}
+
+.print-pay__qr img {
+    width: 96px;
+    height: auto;
+}
+
+@media (max-width: 900px) {
+    .account-row {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .account-row__remove {
+        justify-self: start;
+    }
+}
+
+@media (max-width: 560px) {
+    .account-row {
+        grid-template-columns: 1fr;
+    }
+
+    .qr-panel {
+        align-items: flex-start;
+    }
+}

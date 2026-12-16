@@ -9,7 +9,9 @@ use App\Services\MidtransClient;
 use App\Services\MikrotikConfig;
 use App\Services\MikrotikService;
 use App\Support\Flash;
+use App\Support\PaymentAccounts;
 use App\Support\Validator;
+use RuntimeException;
 
 final class SettingController extends Controller
 {
@@ -22,10 +24,13 @@ final class SettingController extends Controller
             (bool) config('midtrans.production', false),
         );
         $mikrotikConfig = MikrotikConfig::fromConfig();
+        $values = $this->settings->all();
 
         $this->render('admin/settings/index', [
             'pageTitle' => 'Pengaturan',
-            'values' => $this->settings->all(),
+            'values' => $values,
+            'accounts' => PaymentAccounts::fromSettings($values),
+            'qrUrl' => payment_qr_url($values),
             'midtransConfigured' => $client->isConfigured(),
             'midtransProduction' => (bool) config('midtrans.production', false),
             'mikrotikConfigured' => $mikrotikConfig->isConfigured(),
@@ -53,12 +58,12 @@ final class SettingController extends Controller
             ->max('company_email', 190, 'Email perusahaan')
             ->required('company_address', 'Alamat')
             ->max('company_address', 255, 'Alamat')
-            ->required('bank_name', 'Nama bank')
-            ->max('bank_name', 60, 'Nama bank')
-            ->required('bank_account_number', 'Nomor rekening')
-            ->max('bank_account_number', 60, 'Nomor rekening')
-            ->required('bank_account_name', 'Nama pemilik rekening')
-            ->max('bank_account_name', 120, 'Nama pemilik rekening')
+            ->max('payment_note', 1000, 'Catatan pembayaran')
+            ->max('support_website', 190, 'Website bantuan')
+            ->max('support_whatsapp', 32, 'WhatsApp bantuan')
+            ->max('support_cs', 32, 'Nomor CS')
+            ->phone('support_whatsapp', 'WhatsApp bantuan')
+            ->phone('support_cs', 'Nomor CS')
             ->required('installation_fee', 'Biaya instalasi')
             ->numeric('installation_fee', 'Biaya instalasi')
             ->minValue('installation_fee', 0, 'Biaya instalasi')
@@ -70,6 +75,12 @@ final class SettingController extends Controller
             ->numeric('invoice_lead_days', 'Batas awal penagihan')
             ->max('mikrotik_default_profile', 64, 'Profil default MikroTik')
             ->max('mikrotik_isolir_profile', 64, 'Profil isolir MikroTik');
+        $supportWebsite = trim((string) ($input['support_website'] ?? ''));
+
+        if ($supportWebsite !== '' && !preg_match('~^https?://~i', $supportWebsite)) {
+            $validator->add('support_website', 'Website bantuan harus diawali http:// atau https://.');
+        }
+
         $this->validate($validator, '/admin/pengaturan');
 
         foreach (['installation_due_days' => 0, 'grace_days' => 0, 'invoice_lead_days' => 0] as $field => $min) {
@@ -105,15 +116,31 @@ final class SettingController extends Controller
         $defaultProfile = trim((string) ($input['mikrotik_default_profile'] ?? ''));
         $isolirProfile = trim((string) ($input['mikrotik_isolir_profile'] ?? ''));
 
-        $this->settings->setMany([
+        $accounts = $this->paymentAccountsFromInput($input);
+        $primaryAccount = PaymentAccounts::primary($accounts);
+        $oldQrFile = basename((string) $this->settings->get('payment_qr_file'));
+        $newQrFile = null;
+
+        try {
+            $newQrFile = $this->storeQrUpload(is_array($_FILES['payment_qr'] ?? null) ? $_FILES['payment_qr'] : []);
+        } catch (RuntimeException $exception) {
+            $this->fail('/admin/pengaturan', $exception->getMessage(), $input);
+        }
+
+        $settings = [
             'company_name' => trim((string) $input['company_name']),
             'company_tagline' => trim((string) ($input['company_tagline'] ?? '')),
             'company_phone' => trim((string) $input['company_phone']),
             'company_email' => trim((string) $input['company_email']),
             'company_address' => trim((string) $input['company_address']),
-            'bank_name' => trim((string) $input['bank_name']),
-            'bank_account_number' => trim((string) $input['bank_account_number']),
-            'bank_account_name' => trim((string) $input['bank_account_name']),
+            'bank_name' => (string) ($primaryAccount['label'] ?? ''),
+            'bank_account_number' => (string) ($primaryAccount['number'] ?? ''),
+            'bank_account_name' => (string) ($primaryAccount['holder'] ?? ''),
+            'payment_accounts' => PaymentAccounts::toJson($accounts),
+            'payment_note' => trim((string) ($input['payment_note'] ?? '')),
+            'support_website' => $supportWebsite,
+            'support_whatsapp' => trim((string) ($input['support_whatsapp'] ?? '')),
+            'support_cs' => trim((string) ($input['support_cs'] ?? '')),
             'installation_fee' => (string) max(0, (float) $input['installation_fee']),
             'installation_due_days' => (string) (int) $input['installation_due_days'],
             'grace_days' => (string) (int) $input['grace_days'],
@@ -124,11 +151,148 @@ final class SettingController extends Controller
             'mikrotik_isolir_profile' => $isolirProfile !== '' ? $isolirProfile : 'isolir',
             'mikrotik_suspend_mode' => $suspendMode,
             'mikrotik_kick_active' => isset($input['mikrotik_kick_active']) ? '1' : '0',
-        ]);
+        ];
+
+        if ($newQrFile !== null) {
+            $settings['payment_qr_file'] = $newQrFile;
+        }
+
+        try {
+            $this->settings->setMany($settings);
+        } catch (\Throwable $exception) {
+            if ($newQrFile !== null) {
+                @unlink(dirname(__DIR__, 3) . '/storage/payment/' . $newQrFile);
+            }
+
+            throw $exception;
+        }
+
+        if ($newQrFile !== null && $oldQrFile !== '' && $oldQrFile !== $newQrFile) {
+            @unlink(dirname(__DIR__, 3) . '/storage/payment/' . $oldQrFile);
+        }
 
         $this->logActivity('settings_updated', 'Memperbarui pengaturan aplikasi', (int) $admin['id']);
         Flash::success('Pengaturan berhasil disimpan.');
         $this->redirect('/admin/pengaturan');
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array<int, array{label: string, number: string, holder: string, type: string}>
+     */
+    private function paymentAccountsFromInput(array $input): array
+    {
+        $rows = $input['accounts'] ?? [];
+
+        if (!is_array($rows)) {
+            $rows = [];
+        }
+
+        $accounts = [];
+
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+
+            $label = trim((string) ($row['label'] ?? ''));
+            $number = trim((string) ($row['number'] ?? ''));
+            $holder = trim((string) ($row['holder'] ?? ''));
+            $type = (string) ($row['type'] ?? 'bank');
+
+            if ($label === '' && $number === '' && $holder === '') {
+                continue;
+            }
+
+            if ($label === '' || $number === '') {
+                $this->fail('/admin/pengaturan', 'Nama bank/e-wallet dan nomor rekening wajib diisi.', $input);
+            }
+
+            if (mb_strlen($label) > 40) {
+                $this->fail('/admin/pengaturan', 'Nama bank/e-wallet maksimal 40 karakter.', $input);
+            }
+
+            if (mb_strlen($number) > 40) {
+                $this->fail('/admin/pengaturan', 'Nomor rekening maksimal 40 karakter.', $input);
+            }
+
+            if (mb_strlen($holder) > 120) {
+                $this->fail('/admin/pengaturan', 'Nama pemilik rekening maksimal 120 karakter.', $input);
+            }
+
+            if (!preg_match('/^[0-9+\-\s]+$/', $number)) {
+                $this->fail('/admin/pengaturan', 'Nomor rekening hanya boleh berisi angka, spasi, tanda hubung, atau +.', $input);
+            }
+
+            $accounts[] = [
+                'label' => $label,
+                'number' => $number,
+                'holder' => $holder,
+                'type' => in_array($type, PaymentAccounts::TYPES, true) ? $type : 'bank',
+            ];
+        }
+
+        if ($accounts === []) {
+            $this->fail('/admin/pengaturan', 'Minimal satu rekening pembayaran harus diisi.', $input);
+        }
+
+        return $accounts;
+    }
+
+    /**
+     * @param array<string, mixed> $file
+     */
+    private function storeQrUpload(array $file): ?string
+    {
+        $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+
+        if ($error === UPLOAD_ERR_NO_FILE) {
+            return null;
+        }
+
+        if ($error !== UPLOAD_ERR_OK) {
+            throw new RuntimeException('Gambar QR gagal diunggah. Silakan coba lagi.');
+        }
+
+        $tmp = (string) ($file['tmp_name'] ?? '');
+        $size = (int) ($file['size'] ?? 0);
+        $maxBytes = (int) config('uploads.max_bytes', 4 * 1024 * 1024);
+
+        if ($tmp === '' || !is_uploaded_file($tmp)) {
+            throw new RuntimeException('Berkas gambar QR tidak valid.');
+        }
+
+        if ($size <= 0 || $size > $maxBytes) {
+            throw new RuntimeException('Ukuran gambar QR maksimal ' . max(1, (int) round($maxBytes / 1048576)) . ' MB.');
+        }
+
+        $info = @getimagesize($tmp);
+
+        if ($info === false || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
+            throw new RuntimeException('Gambar QR harus berformat JPG, PNG, atau WEBP.');
+        }
+
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($tmp) ?: '';
+        $extension = match ($mime) {
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            default => throw new RuntimeException('Format gambar QR tidak didukung.'),
+        };
+
+        $directory = dirname(__DIR__, 3) . '/storage/payment';
+
+        if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
+            throw new RuntimeException('Folder penyimpanan QR tidak dapat dibuat.');
+        }
+
+        $filename = 'qr-' . bin2hex(random_bytes(8)) . '.' . $extension;
+
+        if (!move_uploaded_file($tmp, $directory . '/' . $filename)) {
+            throw new RuntimeException('Gambar QR gagal disimpan.');
+        }
+
+        return $filename;
     }
 
     public function testMikrotik(): void

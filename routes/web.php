@@ -46,6 +46,7 @@ $router->get('/portal/pembayaran', [CustomerPaymentController::class, 'index']);
 $router->get('/portal/pembayaran/{id}', [CustomerPaymentController::class, 'show']);
 $router->post('/portal/pembayaran/{id}/bukti', [CustomerPaymentController::class, 'uploadProof']);
 $router->get('/pembayaran/selesai', [CustomerPaymentController::class, 'finish']);
+$router->get('/pembayaran/qr', [HomeController::class, 'paymentQr']);
 $router->get('/portal/profil', [ProfileController::class, 'show']);
 $router->post('/portal/profil', [ProfileController::class, 'update']);
 $router->post('/portal/profil/password', [ProfileController::class, 'updatePassword']);

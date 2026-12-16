@@ -4,6 +4,9 @@ $tagline = (string) ($settings['company_tagline'] ?? '');
 $phone = (string) ($settings['company_phone'] ?? '');
 $email = (string) ($settings['company_email'] ?? '');
 $address = (string) ($settings['company_address'] ?? '');
+$supportWebsite = (string) ($settings['support_website'] ?? '');
+$supportWhatsapp = (string) ($settings['support_whatsapp'] ?? '');
+$supportCs = (string) ($settings['support_cs'] ?? '');
 $flashes = flash_messages();
 $errors = validation_errors();
 ?>
@@ -96,8 +99,15 @@ $errors = validation_errors();
             <div>
                 <h4>Hubungi Kami</h4>
                 <ul>
-                    <?php if ($phone !== ''): ?>
-                        <li><a href="<?= e(wa_link($phone)) ?>" rel="noopener">WhatsApp: <?= e($phone) ?></a></li>
+                    <?php $waNumber = $supportWhatsapp !== '' ? $supportWhatsapp : $phone; ?>
+                    <?php if ($waNumber !== ''): ?>
+                        <li><a href="<?= e(wa_link($waNumber)) ?>" rel="noopener">WhatsApp: <?= e($waNumber) ?></a></li>
+                    <?php endif; ?>
+                    <?php if ($supportCs !== ''): ?>
+                        <li><a href="<?= e(wa_link($supportCs)) ?>" rel="noopener">CS: <?= e($supportCs) ?></a></li>
+                    <?php endif; ?>
+                    <?php if ($supportWebsite !== '' && preg_match('~^https?://~i', $supportWebsite)): ?>
+                        <li><a href="<?= e($supportWebsite) ?>" target="_blank" rel="noopener"><?= e((string) preg_replace('~^https?://~i', '', rtrim($supportWebsite, '/'))) ?></a></li>
                     <?php endif; ?>
                     <?php if ($email !== ''): ?>
                         <li><a href="mailto:<?= e($email) ?>"><?= e($email) ?></a></li>

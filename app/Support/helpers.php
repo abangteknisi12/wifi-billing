@@ -296,6 +296,27 @@ if (!function_exists('wa_link')) {
     }
 }
 
+if (!function_exists('payment_qr_url')) {
+    /**
+     * URL gambar QRIS: pakai unggahan terbaru bila ada, jika tidak gambar bawaan.
+     *
+     * @param array<string, mixed> $settings
+     */
+    function payment_qr_url(array $settings): string
+    {
+        $file = basename((string) ($settings['payment_qr_file'] ?? ''));
+        $path = dirname(__DIR__, 2) . '/storage/payment/' . $file;
+
+        if ($file !== '' && is_file($path)) {
+            return url('/pembayaran/qr?v=' . (string) filemtime($path));
+        }
+
+        $image = trim((string) ($settings['payment_qr_image'] ?? 'img/qris-hf-media.jpg'));
+
+        return $image !== '' ? asset($image) : '';
+    }
+}
+
 if (!function_exists('feature_list')) {
     /**
      * @return array<int, string>

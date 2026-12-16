@@ -4,9 +4,9 @@ $isPending = $status === 'pending';
 $isPaid = $status === 'paid';
 $isManual = $payment['provider'] === 'manual';
 $hasProof = !empty($payment['proof_path']);
-$bankName = (string) ($settings['bank_name'] ?? '');
-$bankNumber = (string) ($settings['bank_account_number'] ?? '');
-$bankOwner = (string) ($settings['bank_account_name'] ?? '');
+$supportWhatsapp = (string) ($settings['support_whatsapp'] ?? ($settings['company_phone'] ?? ''));
+$supportCs = (string) ($settings['support_cs'] ?? '');
+$supportWebsite = (string) ($settings['support_website'] ?? '');
 ?>
 <div class="breadcrumb">
     <a href="<?= e(url('/portal')) ?>">Dashboard</a>
@@ -62,36 +62,12 @@ $bankOwner = (string) ($settings['bank_account_name'] ?? '');
                         <p class="muted small">Transfer tepat sebesar nominal di bawah ini ke rekening berikut. Setelah itu unggah bukti pembayaran agar dapat diverifikasi.</p>
                     <?php endif; ?>
 
-                    <div class="bank-box">
-                        <div class="bank-box__row">
-                            <span>Bank</span>
-                            <strong><?= e($bankName ?: '-') ?></strong>
-                        </div>
-                        <div class="bank-box__row">
-                            <span>Nomor rekening</span>
-                            <span>
-                                <strong><?= e($bankNumber ?: '-') ?></strong>
-                                <?php if ($bankNumber !== ''): ?>
-                                    <button class="copy-btn" type="button" data-copy="<?= e($bankNumber) ?>">Salin</button>
-                                <?php endif; ?>
-                            </span>
-                        </div>
-                        <div class="bank-box__row">
-                            <span>Atas nama</span>
-                            <strong><?= e($bankOwner ?: '-') ?></strong>
-                        </div>
-                        <div class="bank-box__row">
-                            <span>Nominal transfer</span>
-                            <span>
-                                <strong><?= money($payment['amount']) ?></strong>
-                                <button class="copy-btn" type="button" data-copy="<?= (int) $payment['amount'] ?>">Salin</button>
-                            </span>
-                        </div>
-                        <div class="bank-box__row">
-                            <span>Berita transfer</span>
-                            <strong><?= e($payment['payment_code']) ?></strong>
-                        </div>
-                    </div>
+                    <?php $this->partial('partials/payment-accounts', [
+                        'settings' => $settings,
+                        'amount' => $payment['amount'],
+                        'reference' => $payment['payment_code'],
+                        'referenceLabel' => 'Berita transfer',
+                    ]); ?>
 
                     <form method="post" action="<?= e(url('/portal/pembayaran/' . $payment['id'] . '/bukti')) ?>" enctype="multipart/form-data">
                         <?= csrf_field() ?>
@@ -178,8 +154,14 @@ $bankOwner = (string) ($settings['bank_account_name'] ?? '');
             <div class="card__head"><h2>Butuh bantuan?</h2></div>
             <div class="card__body">
                 <p class="small muted">Jika pembayaran Anda sudah dilakukan tetapi status belum berubah, hubungi admin dengan menyertakan kode pembayaran di atas.</p>
-                <?php if (!empty($settings['company_phone'])): ?>
-                    <a class="btn btn-secondary btn-block" href="<?= e(wa_link($settings['company_phone'])) ?>" rel="noopener">Hubungi via WhatsApp</a>
+                <?php if ($supportWhatsapp !== ''): ?>
+                    <a class="btn btn-secondary btn-block" href="<?= e(wa_link($supportWhatsapp)) ?>" rel="noopener">WhatsApp <?= e($supportWhatsapp) ?></a>
+                <?php endif; ?>
+                <?php if ($supportCs !== ''): ?>
+                    <a class="btn btn-secondary btn-block mt-1" href="<?= e(wa_link($supportCs)) ?>" rel="noopener">CS <?= e($supportCs) ?></a>
+                <?php endif; ?>
+                <?php if ($supportWebsite !== '' && preg_match('~^https?://~i', $supportWebsite)): ?>
+                    <a class="btn btn-ghost btn-block mt-1" href="<?= e($supportWebsite) ?>" target="_blank" rel="noopener">Website bantuan</a>
                 <?php endif; ?>
             </div>
         </div>

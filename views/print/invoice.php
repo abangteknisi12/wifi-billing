@@ -68,24 +68,40 @@ $customerCity = (string) ($customer['city'] ?? $invoice['city'] ?? '');
     <p class="small muted mt-2">Catatan: <?= e($invoice['notes']) ?></p>
 <?php endif; ?>
 
-<div class="print-info mt-3">
-    <div>
+<?php if ($isPaid): ?>
+    <div class="print-info mt-3">
+        <div>
+            <h3>Informasi pembayaran</h3>
+            <p>Pembayaran telah diterima dan tercatat pada sistem <?= e($companyName) ?>.</p>
+        </div>
+        <div>
+            <h3>Portal pelanggan</h3>
+            <p>
+                <?= e(url('/login')) ?><br>
+                Masuk menggunakan email terdaftar untuk melihat tagihan dan riwayat pembayaran.
+            </p>
+        </div>
+    </div>
+<?php else: ?>
+    <div class="print-payment mt-3">
         <h3>Informasi pembayaran</h3>
-        <p>
-            <?php if ($isPaid): ?>
-                Pembayaran telah diterima dan tercatat pada sistem <?= e($companyName) ?>.
-            <?php else: ?>
-                Pembayaran dapat dilakukan melalui portal pelanggan atau transfer ke:<br>
-                <?= e((string) ($settings['bank_name'] ?? '-')) ?> &middot; <?= e((string) ($settings['bank_account_number'] ?? '-')) ?><br>
-                Atas nama <?= e((string) ($settings['bank_account_name'] ?? '-')) ?>
-            <?php endif; ?>
-        </p>
+        <?php $this->partial('partials/payment-accounts', ['settings' => $settings, 'print' => true]); ?>
     </div>
-    <div>
-        <h3>Portal pelanggan</h3>
-        <p>
-            <?= e(url('/login')) ?><br>
-            Masuk menggunakan email terdaftar untuk melihat tagihan dan riwayat pembayaran.
-        </p>
+
+    <div class="print-info mt-3">
+        <div>
+            <h3>Portal pelanggan</h3>
+            <p>
+                <?= e(url('/login')) ?><br>
+                Masuk menggunakan email terdaftar untuk melihat tagihan dan riwayat pembayaran.
+            </p>
+        </div>
+        <div>
+            <h3>Konfirmasi pembayaran</h3>
+            <p>
+                Setelah transfer, unggah bukti pembayaran melalui portal pelanggan atau hubungi admin
+                agar pembayaran dapat diverifikasi.
+            </p>
+        </div>
     </div>
-</div>
+<?php endif; ?>
