@@ -83,12 +83,6 @@ final class RegistrationService
             );
 
             $this->pdo->commit();
-
-            return [
-                'user_id' => $userId,
-                'customer_id' => $customerId,
-                'invoice_id' => $invoiceId,
-            ];
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
@@ -96,6 +90,18 @@ final class RegistrationService
 
             throw $exception;
         }
+
+        try {
+            (new WhatsAppNotificationService($this->pdo, $this->settings))->notifyInvoiceCreated($invoiceId);
+        } catch (Throwable) {
+            // Notifikasi best-effort; jangan menggagalkan pendaftaran yang sudah tersimpan.
+        }
+
+        return [
+            'user_id' => $userId,
+            'customer_id' => $customerId,
+            'invoice_id' => $invoiceId,
+        ];
     }
 
     private function ip(): ?string

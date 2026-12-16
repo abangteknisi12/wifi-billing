@@ -79,6 +79,7 @@ $router->post('/admin/tagihan', [AdminInvoiceController::class, 'store']);
 $router->get('/admin/tagihan/{id}', [AdminInvoiceController::class, 'show']);
 $router->get('/admin/tagihan/{id}/cetak', [AdminInvoiceController::class, 'printInvoice']);
 $router->post('/admin/tagihan/{id}/tunai', [AdminInvoiceController::class, 'markCashPaid']);
+$router->post('/admin/tagihan/{id}/whatsapp', [AdminInvoiceController::class, 'sendWhatsapp']);
 $router->post('/admin/tagihan/{id}/batal', [AdminInvoiceController::class, 'cancel']);
 
 $router->get('/admin/pembayaran', [AdminPaymentController::class, 'index']);
@@ -90,6 +91,7 @@ $router->post('/admin/pembayaran/{id}/tolak', [AdminPaymentController::class, 'r
 $router->get('/admin/pengaturan', [SettingController::class, 'index']);
 $router->post('/admin/pengaturan', [SettingController::class, 'update']);
 $router->post('/admin/pengaturan/mikrotik/test', [SettingController::class, 'testMikrotik']);
+$router->post('/admin/pengaturan/whatsapp/test', [SettingController::class, 'testWhatsapp']);
 $router->get('/admin/laporan', [ReportController::class, 'index']);
 $router->get('/admin/laporan/export', [ReportController::class, 'export']);
 $router->get('/admin/aktivitas', [ActivityController::class, 'index']);

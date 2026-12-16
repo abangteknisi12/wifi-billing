@@ -11,6 +11,7 @@ use App\Repositories\InvoiceRepository;
 use App\Repositories\PaymentRepository;
 use App\Services\InvoiceService;
 use App\Services\PaymentService;
+use App\Services\WhatsAppNotificationService;
 use App\Support\Flash;
 use App\Support\Validator;
 use RuntimeException;
@@ -53,6 +54,7 @@ final class InvoiceController extends Controller
             'items' => $invoices->items((int) $invoice['id']),
             'payments' => (new PaymentRepository($this->pdo))->forInvoice((int) $invoice['id']),
             'midtransEnabled' => $paymentService->midtransEnabled(),
+            'whatsappConfigured' => (new WhatsAppNotificationService($this->pdo, $this->settings))->isConfigured(),
         ], 'admin');
     }
 
@@ -118,6 +120,12 @@ final class InvoiceController extends Controller
             trim((string) ($input['notes'] ?? '')) ?: null,
         );
 
+        try {
+            (new WhatsAppNotificationService($this->pdo, $this->settings))->notifyInvoiceCreated($invoiceId);
+        } catch (\Throwable) {
+            // Notifikasi best-effort; tagihan manual tetap tersimpan.
+        }
+
         $this->logActivity('invoice_created', 'Membuat tagihan manual untuk ' . (string) $customer['customer_code'], (int) $admin['id']);
         Flash::success('Tagihan manual berhasil dibuat.');
         $this->redirect('/admin/tagihan/' . $invoiceId);
@@ -141,6 +149,31 @@ final class InvoiceController extends Controller
             Flash::error($exception->getMessage());
         }
 
+        $this->redirect('/admin/tagihan/' . $invoice['id']);
+    }
+
+    public function sendWhatsapp(string $id): void
+    {
+        $admin = $this->requireAdmin();
+        $invoice = (new InvoiceRepository($this->pdo))->find((int) $id);
+
+        if ($invoice === null) {
+            throw new HttpException(404, 'Tagihan tidak ditemukan.');
+        }
+
+        $result = (new WhatsAppNotificationService($this->pdo, $this->settings))->sendInvoiceInfo((int) $invoice['id']);
+
+        if ($result['ok']) {
+            Flash::success($result['message']);
+        } else {
+            Flash::error($result['message']);
+        }
+
+        $this->logActivity(
+            'whatsapp_invoice_sent',
+            ($result['ok'] ? 'Mengirim' : 'Gagal mengirim') . ' info tagihan ' . (string) $invoice['invoice_number'] . ' via WhatsApp',
+            (int) $admin['id'],
+        );
         $this->redirect('/admin/tagihan/' . $invoice['id']);
     }
 

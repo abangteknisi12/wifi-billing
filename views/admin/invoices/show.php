@@ -7,6 +7,8 @@ foreach ($payments as $payment) {
     }
 }
 $isUnpaid = $invoice['status'] === 'unpaid';
+$customerPhone = trim((string) ($invoice['customer_phone'] ?? ''));
+$whatsappConfigured = (bool) ($whatsappConfigured ?? false);
 ?>
 <div class="breadcrumb">
     <a href="<?= e(url('/admin')) ?>">Dashboard</a>
@@ -126,6 +128,27 @@ $isUnpaid = $invoice['status'] === 'unpaid';
                     <div class="notice-strip mt-2" style="margin-bottom: 0;">
                         Lunas via <?= e(provider_label($paidPayment['provider'])) ?> &middot; <?= e($paidPayment['payment_code']) ?>
                     </div>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <div class="card mb-2">
+            <div class="card__head"><h2>Notifikasi WhatsApp</h2></div>
+            <div class="card__body">
+                <?php if (!$whatsappConfigured): ?>
+                    <div class="notice-strip notice-strip--warning" style="margin-bottom: 0;">
+                        Gateway WhatsApp belum dikonfigurasi. Isi <code>WA_API_URL</code> dan <code>WA_API_KEY</code> di <code>.env</code>.
+                    </div>
+                <?php elseif ($customerPhone === ''): ?>
+                    <div class="notice-strip notice-strip--warning" style="margin-bottom: 0;">
+                        Pelanggan belum memiliki nomor WhatsApp.
+                    </div>
+                <?php else: ?>
+                    <p class="small muted">Kirim rincian tagihan ke nomor <strong><?= e($customerPhone) ?></strong> melalui gateway WhatsApp.</p>
+                    <form method="post" action="<?= e(url('/admin/tagihan/' . $invoice['id'] . '/whatsapp')) ?>">
+                        <?= csrf_field() ?>
+                        <button class="btn btn-success btn-block" type="submit" <?= $invoice['status'] === 'canceled' ? 'disabled' : '' ?>>Kirim Info Tagihan</button>
+                    </form>
                 <?php endif; ?>
             </div>
         </div>

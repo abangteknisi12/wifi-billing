@@ -40,6 +40,12 @@ return [
         'production' => Env::bool('MIDTRANS_IS_PRODUCTION', false),
     ],
 
+    'whatsapp' => [
+        'api_url' => rtrim(Env::get('WA_API_URL', 'http://127.0.0.1:3001'), '/'),
+        'api_key' => Env::get('WA_API_KEY', ''),
+        'timeout' => (int) Env::get('WA_API_TIMEOUT', '10'),
+    ],
+
     'mikrotik' => [
         'mode' => Env::get('MIKROTIK_MODE', 'api'),
         'host' => Env::get('MIKROTIK_HOST', ''),
@@ -93,6 +99,7 @@ return [
         'grace_days' => '3',
         'invoice_lead_days' => '7',
         'midtrans_enabled' => '0',
+        'whatsapp_notify_enabled' => '0',
         'mikrotik_enabled' => '0',
         'mikrotik_default_profile' => 'default',
         'mikrotik_isolir_profile' => 'isolir',

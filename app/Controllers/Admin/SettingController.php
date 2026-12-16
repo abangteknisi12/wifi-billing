@@ -8,6 +8,8 @@ use App\Http\Controller;
 use App\Services\MidtransClient;
 use App\Services\MikrotikConfig;
 use App\Services\MikrotikService;
+use App\Services\WhatsAppClient;
+use App\Services\WhatsAppNotificationService;
 use App\Support\Flash;
 use App\Support\PaymentAccounts;
 use App\Support\Validator;
@@ -39,6 +41,8 @@ final class SettingController extends Controller
                 'host' => $mikrotikConfig->host,
                 'port' => $mikrotikConfig->effectivePort(),
             ],
+            'whatsappConfigured' => WhatsAppClient::fromConfig()->isConfigured(),
+            'whatsappUrl' => (string) config('whatsapp.api_url', ''),
         ], 'admin');
     }
 
@@ -108,6 +112,12 @@ final class SettingController extends Controller
             $this->fail('/admin/pengaturan', 'Isi MIKROTIK_HOST, MIKROTIK_USERNAME, dan MIKROTIK_PASSWORD di .env sebelum mengaktifkan integrasi MikroTik.');
         }
 
+        $whatsappEnabled = isset($input['whatsapp_notify_enabled']) ? '1' : '0';
+
+        if ($whatsappEnabled === '1' && !WhatsAppClient::fromConfig()->isConfigured()) {
+            $this->fail('/admin/pengaturan', 'Isi WA_API_URL dan WA_API_KEY di .env sebelum mengaktifkan notifikasi WhatsApp.');
+        }
+
         $suspendMode = (string) ($input['mikrotik_suspend_mode'] ?? 'disable');
         if (!in_array($suspendMode, ['disable', 'profile'], true)) {
             $suspendMode = 'disable';
@@ -146,6 +156,7 @@ final class SettingController extends Controller
             'grace_days' => (string) (int) $input['grace_days'],
             'invoice_lead_days' => (string) (int) $input['invoice_lead_days'],
             'midtrans_enabled' => $midtransEnabled,
+            'whatsapp_notify_enabled' => $whatsappEnabled,
             'mikrotik_enabled' => $mikrotikEnabled,
             'mikrotik_default_profile' => $defaultProfile !== '' ? $defaultProfile : 'default',
             'mikrotik_isolir_profile' => $isolirProfile !== '' ? $isolirProfile : 'isolir',
@@ -309,6 +320,74 @@ final class SettingController extends Controller
             Flash::success('Koneksi MikroTik berhasil. ' . $result['message']);
         } else {
             Flash::error('Koneksi MikroTik gagal. ' . $result['message']);
+        }
+
+        $this->redirect('/admin/pengaturan');
+    }
+
+    public function testWhatsapp(): void
+    {
+        $admin = $this->requireAdmin();
+
+        $input = $this->inputAll();
+        $action = (string) ($input['action'] ?? 'status');
+
+        if ($action === 'send') {
+            $phone = trim((string) ($input['test_phone'] ?? ''));
+            $message = trim((string) ($input['test_message'] ?? ''));
+            $validator = new Validator([
+                'test_phone' => $phone,
+                'test_message' => $message,
+            ]);
+            $validator
+                ->required('test_phone', 'Nomor WhatsApp tes')
+                ->max('test_phone', 32, 'Nomor WhatsApp tes')
+                ->phone('test_phone', 'Nomor WhatsApp tes')
+                ->max('test_message', 500, 'Pesan tes');
+
+            if ($validator->fails()) {
+                $this->fail(
+                    '/admin/pengaturan',
+                    (string) array_values($validator->errors())[0],
+                    ['test_phone' => $phone, 'test_message' => $message],
+                );
+            }
+
+            $result = (new WhatsAppNotificationService($this->pdo, $this->settings))->sendTestMessage($phone, $message);
+
+            if ($result['ok']) {
+                Flash::success($result['message']);
+            } else {
+                Flash::error($result['message']);
+            }
+
+            $this->logActivity(
+                'whatsapp_test',
+                ($result['ok'] ? 'Mengirim' : 'Gagal mengirim') . ' pesan tes WhatsApp ke ' . $phone,
+                (int) $admin['id'],
+            );
+            $this->redirect('/admin/pengaturan');
+        }
+
+        try {
+            $status = WhatsAppClient::fromConfig()->status();
+            $connected = (bool) ($status['connected'] ?? false);
+            $user = is_array($status['user'] ?? null) ? $status['user'] : [];
+            $name = trim((string) ($user['name'] ?? ''));
+            $number = trim((string) ($user['phone'] ?? $user['number'] ?? ''));
+
+            if ($connected) {
+                $label = trim($name . ($number !== '' ? ' (' . $number . ')' : ''));
+                $message = 'Gateway WhatsApp terhubung' . ($label !== '' ? ' sebagai ' . $label : '') . '.';
+                Flash::success($message);
+            } else {
+                $state = (string) ($status['state'] ?? 'tidak diketahui');
+                Flash::warning('Gateway WhatsApp belum terhubung (status: ' . $state . '). Buka sesi QR atau pairing di server.');
+            }
+
+            $this->logActivity('whatsapp_test', 'Tes koneksi gateway WhatsApp: ' . ($connected ? 'terhubung' : 'belum terhubung'), (int) $admin['id']);
+        } catch (\Throwable $exception) {
+            Flash::error('Koneksi ke gateway WhatsApp gagal. ' . $exception->getMessage());
         }
 
         $this->redirect('/admin/pengaturan');

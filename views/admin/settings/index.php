@@ -1,5 +1,8 @@
 <?php
 $midtransEnabled = (string) old('midtrans_enabled', $values['midtrans_enabled'] ?? '0') === '1';
+$whatsappEnabled = (string) old('whatsapp_notify_enabled', $values['whatsapp_notify_enabled'] ?? '0') === '1';
+$whatsappConfigured = (bool) ($whatsappConfigured ?? false);
+$whatsappUrl = (string) ($whatsappUrl ?? '');
 $mikrotikEnabled = (string) old('mikrotik_enabled', $values['mikrotik_enabled'] ?? '0') === '1';
 $mikrotikSuspendMode = (string) old('mikrotik_suspend_mode', $values['mikrotik_suspend_mode'] ?? 'disable');
 $mikrotikKickActive = (string) old('mikrotik_kick_active', $values['mikrotik_kick_active'] ?? '1') === '1';
@@ -215,6 +218,54 @@ $qrUrl = (string) ($qrUrl ?? '');
                         <p class="tiny muted mt-1 mb-0">Isi kredensial Midtrans di file <code>.env</code> lalu muat ulang halaman ini untuk mengaktifkan opsi.</p>
                     <?php endif; ?>
                     <p class="tiny muted mt-2 mb-0">URL notifikasi: <code><?= e(url('/payments/midtrans/notification')) ?></code></p>
+                </div>
+            </div>
+
+            <div class="card mb-2">
+                <div class="card__head"><h2>Notifikasi WhatsApp</h2></div>
+                <div class="card__body">
+                    <div class="notice-strip <?= $whatsappConfigured ? '' : 'notice-strip--warning' ?>">
+                        <?php if ($whatsappConfigured): ?>
+                            Gateway terdeteksi: <?= e($whatsappUrl) ?>
+                        <?php else: ?>
+                            Gateway WhatsApp belum dikonfigurasi di .env.
+                        <?php endif; ?>
+                    </div>
+                    <p class="small muted">
+                        Kredensial gateway disimpan di <code>.env</code> (<code>WA_API_URL</code>, <code>WA_API_KEY</code>).
+                        Notifikasi otomatis dikirim saat tagihan terbit, pembayaran lunas, dan bukti pembayaran ditolak.
+                    </p>
+                    <label class="toggle-row" for="whatsapp_notify_enabled" style="cursor: pointer;">
+                        <span>
+                            <strong style="display: block; font-size: 13px;">Aktifkan notifikasi WhatsApp</strong>
+                            <span class="tiny muted">Kirim pesan otomatis ke nomor WhatsApp pelanggan.</span>
+                        </span>
+                        <span class="switch">
+                            <input type="checkbox" id="whatsapp_notify_enabled" name="whatsapp_notify_enabled" value="1" <?= $whatsappEnabled ? 'checked' : '' ?> <?= $whatsappConfigured ? '' : 'disabled' ?>>
+                            <span></span>
+                        </span>
+                    </label>
+                    <?php if (!$whatsappConfigured): ?>
+                        <p class="tiny muted mt-1 mb-0">Isi <code>WA_API_URL</code> dan <code>WA_API_KEY</code> di file <code>.env</code> lalu muat ulang halaman ini untuk mengaktifkan opsi.</p>
+                    <?php endif; ?>
+                    <div class="form-grid mt-2">
+                        <div class="form-field form-field--full">
+                            <label for="test_phone">Nomor WhatsApp untuk tes</label>
+                            <input class="input" id="test_phone" name="test_phone" value="<?= e((string) old('test_phone', '')) ?>" maxlength="32" placeholder="081234567890" inputmode="tel">
+                            <span class="hint">Isi nomor untuk mencoba pengiriman pesan; kosongkan bila hanya ingin mengecek koneksi.</span>
+                        </div>
+                        <div class="form-field form-field--full">
+                            <label for="test_message">Pesan tes (opsional)</label>
+                            <textarea class="input" id="test_message" name="test_message" rows="2" maxlength="500" placeholder="Kosongkan untuk memakai pesan tes bawaan."><?= e((string) old('test_message', '')) ?></textarea>
+                        </div>
+                    </div>
+                    <p class="tiny muted mt-2 mb-0">Log pengiriman: <code>storage/logs/whatsapp.log</code></p>
+                    <button class="btn btn-secondary btn-block mt-1" type="submit" name="action" value="status" formaction="<?= e(url('/admin/pengaturan/whatsapp/test')) ?>" formnovalidate>
+                        Tes Koneksi Gateway
+                    </button>
+                    <button class="btn btn-primary btn-block mt-1" type="submit" name="action" value="send" formaction="<?= e(url('/admin/pengaturan/whatsapp/test')) ?>" formnovalidate>
+                        Kirim Pesan Tes
+                    </button>
                 </div>
             </div>
 

@@ -33,6 +33,11 @@ $config['mikrotik'] = [
     'verify_tls' => true,
     'timeout' => 2,
 ];
+$config['whatsapp'] = [
+    'api_url' => 'http://127.0.0.1:3001',
+    'api_key' => '',
+    'timeout' => 2,
+];
 $config['settings']['installation_fee'] = '150000';
 $config['settings']['installation_due_days'] = '3';
 $config['settings']['grace_days'] = '3';

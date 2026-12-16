@@ -130,8 +130,14 @@ final class BillingService
             $period = BillingDates::periodKey($nextInvoice);
 
             if (!$this->invoices->existsForPeriod((int) $customer['id'], 'monthly', $period)) {
-                $this->invoiceService->createMonthly($customer, $package, $period, $nextInvoice);
+                $invoiceId = $this->invoiceService->createMonthly($customer, $package, $period, $nextInvoice);
                 $generated++;
+
+                try {
+                    (new WhatsAppNotificationService($this->pdo, $this->settings))->notifyInvoiceCreated($invoiceId);
+                } catch (\Throwable) {
+                    // Kegagalan notifikasi tidak boleh menggagalkan penagihan.
+                }
             }
 
             $nextInvoice = BillingDates::addMonths($nextInvoice, 1, $billingDay);

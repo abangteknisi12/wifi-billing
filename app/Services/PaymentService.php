@@ -258,6 +258,12 @@ final class PaymentService
             'Menolak pembayaran ' . (string) $payment['payment_code'] . ': ' . $reason,
             $this->ip(),
         );
+
+        try {
+            (new WhatsAppNotificationService($this->pdo, $this->settings))->notifyPaymentRejected($paymentId, $reason);
+        } catch (Throwable) {
+            // Notifikasi best-effort; penolakan pembayaran sudah tersimpan.
+        }
     }
 
     public function recordCashPayment(array $invoice, int $adminId, ?string $note = null): void
@@ -405,6 +411,7 @@ final class PaymentService
     private function settle(array $payment, ?int $actorId, string $source, ?string $gatewayMethod = null, ?string $note = null): void
     {
         $syncCustomerId = null;
+        $paidInvoiceId = null;
         $this->pdo->beginTransaction();
 
         try {
@@ -445,6 +452,7 @@ final class PaymentService
 
             if (!$isDuplicate) {
                 $this->invoices->markPaid((int) $invoice['id']);
+                $paidInvoiceId = (int) $invoice['id'];
                 $this->payments->expirePendingForInvoice((int) $invoice['id'], (int) $lockedPayment['id']);
 
                 $lockCustomer = $this->pdo->prepare('SELECT * FROM customers WHERE id = ? FOR UPDATE');
@@ -492,6 +500,14 @@ final class PaymentService
 
         if ($syncCustomerId !== null) {
             $this->syncMikrotik($syncCustomerId);
+        }
+
+        if ($paidInvoiceId !== null) {
+            try {
+                (new WhatsAppNotificationService($this->pdo, $this->settings))->notifyPaymentReceived($paidInvoiceId);
+            } catch (Throwable) {
+                // Notifikasi best-effort; pembayaran sudah lunas.
+            }
         }
     }
 

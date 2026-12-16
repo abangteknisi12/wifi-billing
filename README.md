@@ -25,6 +25,9 @@ ganti `server_name` dan `APP_URL` jika memakai domain sendiri).
 - **Integrasi MikroTik (opsional)** — sinkronisasi akun PPPoE/hotspot, isolir
   otomatis saat menunggak (disable atau pindah profil), dan aktivasi kembali
   setelah lunas. Mendukung RouterOS API (v6/v7) dan REST API (v7).
+- **Notifikasi WhatsApp (opsional)** — kirim tagihan baru, konfirmasi
+  pembayaran lunas, dan penolakan bukti pembayaran melalui gateway `wa-api`
+  lokal, ditambah tombol kirim info tagihan manual dari detail tagihan admin.
 - **Panel admin** — data pelanggan, paket, tagihan (termasuk tagihan manual),
   pembayaran, laporan bulanan, log aktivitas, dan pengaturan aplikasi.
 - **Keamanan dasar** — PDO prepared statement, escape HTML (`e()`), CSRF token,
@@ -86,6 +89,8 @@ Buka <http://127.0.0.1:8080>. Panel admin ada di `/admin`, portal pelanggan di
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Admin awal untuk `db:seed` |
 | `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY` | Kredensial Midtrans |
 | `MIDTRANS_IS_PRODUCTION` | `true` untuk mode produksi Midtrans |
+| `WA_API_URL` | Alamat gateway WhatsApp lokal (default `http://127.0.0.1:3001`) |
+| `WA_API_KEY`, `WA_API_TIMEOUT` | API key gateway dan batas waktu request (detik, default 10) |
 | `MIKROTIK_MODE` | `api` (port 8728/8729) atau `rest` (RouterOS v7, port 80/443) |
 | `MIKROTIK_HOST`, `MIKROTIK_PORT` | Alamat router; port `0` memakai default sesuai mode/TLS |
 | `MIKROTIK_USERNAME`, `MIKROTIK_PASSWORD` | Akun API router dengan izin PPP/hotspot |
@@ -132,6 +137,29 @@ php bin/console mikrotik:sync --id=12
 3. Daftarkan URL notifikasi di dashboard Midtrans:
    `https://domain-anda/payments/midtrans/notification`.
 4. Mode sandbox: `MIDTRANS_IS_PRODUCTION=false`.
+
+## WhatsApp Gateway
+
+Notifikasi WhatsApp bersifat opsional dan tidak pernah menggagalkan alur
+pendaftaran, penagihan, maupun pembayaran. Kegagalan kirim dicatat di
+`storage/logs/whatsapp.log`.
+
+1. Pastikan gateway `wa-api` (Baileys) berjalan di server yang sama, misalnya
+   `systemctl status wa-api`, dan nomor WhatsApp sudah tertaut.
+2. Isi `WA_API_URL` (default `http://127.0.0.1:3001`) dan `WA_API_KEY` di `.env`.
+3. Buka **Admin → Pengaturan → Notifikasi WhatsApp**, tekan **Tes Koneksi
+   Gateway** untuk memeriksa sesi. Isi kolom nomor tes lalu tekan **Kirim
+   Pesan Tes** untuk mencoba pengiriman, kemudian aktifkan **Notifikasi
+   WhatsApp**.
+4. Pesan otomatis dikirim saat tagihan baru terbit (pendaftaran, tagihan
+   bulanan cron, tagihan manual), pembayaran dinyatakan lunas (transfer
+   manual, tunai, maupun Midtrans), dan bukti pembayaran manual ditolak.
+5. Dari **Admin → Tagihan → detail tagihan**, admin dapat mengirim ulang info
+   tagihan ke nomor pelanggan dengan tombol **Kirim Info Tagihan**.
+
+Kredensial gateway hanya berada di `.env`. Status koneksi dapat diperiksa
+dengan tombol **Tes Koneksi Gateway** atau endpoint `GET /api/status` milik
+`wa-api` memakai header `Authorization: Bearer <WA_API_KEY>`.
 
 ## MikroTik
 
